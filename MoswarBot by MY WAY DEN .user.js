@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MoswarBot by MY WAY DEN
 // @namespace    MY WAY
-// @version      3.36
+// @version      3.37
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -22424,7 +22424,7 @@ body.mw-helper-tip-on .simple-tooltip {
   }
 
   // Выбор варианта действия по реальному actionKind и вариантам API.
-  // frontman — эвристика cash-out (aliveCount<=3);
+  // frontman — всегда договориться и забрать выигрыш, «Остаться» не жать;
   // dalgona — круг -> треугольник -> зонтик -> любая фигура (fallback);
   // fight / marbles / ambulance — выбор цели среди игроков choice.player с проверкой состояния;
   // fight (текст) — семантика кражи Скорой / сжечь / уйти;
@@ -22436,12 +22436,14 @@ body.mw-helper-tip-on .simple-tooltip {
       var myId = (myPlayerId !== undefined && myPlayerId !== null) ? String(myPlayerId) : '';
       var allies = Array.isArray(allyIds) ? allyIds.map(String) : [];
 
-      // 1. Frontman
+      // 1. Frontman: всегда забираем выигрыш. Кнопку «Остаться» не жмём.
       if (/frontman/i.test(kind)) {
-          var take = (typeof aliveCount === 'number' && aliveCount >= 0) ? aliveCount <= 3 : false;
-          var wantRe = take ? /забрать|take|собрать/i : /остать|stay|продолж/i;
-          var m = list.find(function (c) { return wantRe.test(c.label || '') || wantRe.test(String(c.value || '')); });
-          return m || null;
+          var takeRe = /забрать|договор|соглас|взять|выигрыш|собрать|take|accept|agree|deal|cash/i;
+          var stayRe = /остать|отказ|отклон|stay|decline|refuse|reject/i;
+          var textOf = function (c) { return (c.label || '') + ' ' + (c.value || ''); };
+          var take = list.find(function (c) { return takeRe.test(textOf(c)) && !stayRe.test(textOf(c)); });
+          if (take) return take;
+          return list.find(function (c) { return !stayRe.test(textOf(c)); }) || null;
       }
 
       // 2. Dalgona — распознавание фигур; fallback на любую фигуру при неизвестном варианте
