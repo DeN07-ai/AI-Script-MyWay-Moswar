@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI MyWay DeN
 // @namespace    MyWay.Moswar
-// @version      3.38
+// @version      3.39
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -25525,14 +25525,46 @@ body.mw-helper-tip-on .simple-tooltip {
           return m ? m[1] : '';
       }
       function liveState() {
-          let s = { id: '', attacks: [], outcomes: [], lastLog: '', plan: '', buffs: [], opp: { 1: 0, 2: 0, 3: 0, 4: 0 }, blocked: { 1: 0, 2: 0, 3: 0, 4: 0 } };
+          let s = {
+              id: '',
+              attacks: [],
+              outcomes: [],
+              lastLog: '',
+              plan: '',
+              buffs: [],
+              opp: { 1: 0, 2: 0, 3: 0, 4: 0 },
+              blocked: { 1: 0, 2: 0, 3: 0, 4: 0 },
+              oppRecentAttacks: [],
+              oppBlockCounts: { 1: 0, 2: 0, 3: 0, 4: 0 },
+              armorHistory: { 1: [], 2: [], 3: [], 4: [] },
+              turnNumber: 0
+          };
           try { s = Object.assign(s, JSON.parse(sessionStorage.getItem(LS_LIVE) || '{}')); } catch (e) { }
           const id = fightId();
           const saved = loadPicked();
-          if (s.id !== id) s = { id: id, attacks: [], outcomes: [], lastLog: '', plan: saved.plan, buffs: saved.buffs, opp: { 1: 0, 2: 0, 3: 0, 4: 0 }, blocked: { 1: 0, 2: 0, 3: 0, 4: 0 } };
+          if (s.id !== id) {
+              s = {
+                  id: id,
+                  attacks: [],
+                  outcomes: [],
+                  lastLog: '',
+                  plan: saved.plan,
+                  buffs: saved.buffs,
+                  opp: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                  blocked: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                  oppRecentAttacks: [],
+                  oppBlockCounts: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                  armorHistory: { 1: [], 2: [], 3: [], 4: [] },
+                  turnNumber: 0
+              };
+          }
           if (!s.buffs || !s.buffs.length) s.buffs = saved.buffs;
           if (!s.plan) s.plan = saved.plan;
           if (!s.outcomes) s.outcomes = [];
+          if (!s.oppRecentAttacks) s.oppRecentAttacks = [];
+          if (!s.oppBlockCounts) s.oppBlockCounts = { 1: 0, 2: 0, 3: 0, 4: 0 };
+          if (!s.armorHistory) s.armorHistory = { 1: [], 2: [], 3: [], 4: [] };
+          if (typeof s.turnNumber !== 'number') s.turnNumber = 0;
           return s;
       }
       function saveLive(s) { try { sessionStorage.setItem(LS_LIVE, JSON.stringify(s)); } catch (e) { } }
@@ -25601,6 +25633,38 @@ body.mw-helper-tip-on .simple-tooltip {
               live.blocked[id] = (Number(live.blocked[id]) || 0) + (scanned.blocked[id] || 0);
           });
           if (scanned.ourOutcome) live.outcomes = (live.outcomes || []).concat(scanned.ourOutcome).slice(-12);
+          if (scanned.oppHits) {
+              Object.keys(scanned.oppHits).forEach(key => {
+                  const id = Number(key);
+                  const count = scanned.oppHits[id] || 0;
+                  for (let i = 0; i < count; i++) {
+                      live.oppRecentAttacks.push(id);
+                  }
+              });
+              if (live.oppRecentAttacks.length > 6) {
+                  live.oppRecentAttacks = live.oppRecentAttacks.slice(-6);
+              }
+          }
+          if (scanned.blocked) {
+              Object.keys(scanned.blocked).forEach(key => {
+                  const id = Number(key);
+                  const count = scanned.blocked[id] || 0;
+                  live.oppBlockCounts[id] = (Number(live.oppBlockCounts[id]) || 0) + count;
+              });
+          }
+          const armor = opponentArmor();
+          if (armor) {
+              [1, 2, 3, 4].forEach(id => {
+                  const val = armor[id];
+                  if (val != null && !isNaN(val)) {
+                      live.armorHistory[id].push(val);
+                      if (live.armorHistory[id].length > 10) {
+                          live.armorHistory[id].shift();
+                      }
+                  }
+              });
+          }
+          live.turnNumber = (live.turnNumber || 0) + 1;
           saveLive(live);
       }
       function opponentArmor() {
@@ -25622,28 +25686,120 @@ body.mw-helper-tip-on .simple-tooltip {
           }
           return Object.keys(armor).length ? armor : null;
       }
-      function bareAttack(last, blocked, armor, attacks) {
-          const order = [1, 4, 2, 3];
-          let lowest = 0;
-          if (armor) {
-              lowest = order.slice().sort((a, b) => {
-                  const aa = armor[a] != null ? armor[a] : 100;
-                  const ab = armor[b] != null ? armor[b] : 100;
-                  return aa - ab;
-              })[0];
+      function detectOpponentPattern(recentAttacks) {
+          if (!recentAttacks || recentAttacks.length < 3) return null;
+          const last = recentAttacks.slice(-3);
+          if (last[0] === last[1] && last[1] === last[2]) return { type: 'repeat', zone: last[0], confidence: 0.7 };
+          if (recentAttacks.length >= 4) {
+              const last4 = recentAttacks.slice(-4);
+              if (last4[0] === last4[2] && last4[1] === last4[3] && last4[0] !== last4[1]) {
+                  return { type: 'alternate', zones: [last4[0], last4[1]], next: last4[0], confidence: 0.65 };
+              }
+              if (last4[0] === last4[3] && last4[1] === last4[2] && last4[0] !== last4[1]) {
+                  return { type: 'alternate', zones: [last4[1], last4[0]], next: last4[1], confidence: 0.6 };
+              }
           }
-          let pool = order.filter(id => id !== last);
-          if (!pool.length) pool = order.slice();
-          const minBlocks = Math.min.apply(null, pool.map(id => blocked[id] || 0));
-          let fresh = pool.filter(id => (blocked[id] || 0) === minBlocks);
-          if (lowest) {
-              const open = fresh.filter(id => id !== lowest);
-              if (open.length) fresh = open;
+          if (recentAttacks.length >= 5) {
+              const last5 = recentAttacks.slice(-5);
+              const uniq = [...new Set(last5)];
+              if (uniq.length === 3 || uniq.length === 4) {
+                  const firstIdx = last5.indexOf(uniq[0]);
+                  const nextIdx = (firstIdx + 1) % uniq.length;
+                  const expected = uniq[nextIdx];
+                  return { type: 'cycle', zones: uniq, next: expected, confidence: 0.5 };
+              }
+          }
+          return null;
+      }
+
+      function pickDefenseZonesPlain(live) {
+          const opp = live.opp || {};
+          const recent = live.oppRecentAttacks || [];
+          const pattern = detectOpponentPattern(recent);
+          const scores = { 1: 0, 2: 0, 3: 0, 4: 0 };
+          [1, 2, 3, 4].forEach(id => {
+              scores[id] = (opp[id] || 0) * 0.3;
+          });
+          recent.forEach((zone, idx) => {
+              const weight = 0.1 + (0.15 * (idx / Math.max(1, recent.length - 1)));
+              scores[zone] = (scores[zone] || 0) + weight;
+          });
+          if (pattern) {
+              if (pattern.type === 'repeat') {
+                  scores[pattern.zone] = (scores[pattern.zone] || 0) + 1.5 * pattern.confidence;
+              } else if (pattern.type === 'alternate') {
+                  scores[pattern.next] = (scores[pattern.next] || 0) + 1.2 * pattern.confidence;
+                  const other = pattern.zones.find(z => z !== pattern.next);
+                  if (other) scores[other] = (scores[other] || 0) + 0.5 * pattern.confidence;
+              } else if (pattern.type === 'cycle') {
+                  scores[pattern.next] = (scores[pattern.next] || 0) + 1.0 * pattern.confidence;
+              }
+          }
+          const ranked = ZONES.slice().sort((a, b) => (scores[b.id] || 0) - (scores[a.id] || 0) || a.id - b.id);
+          const def1 = ranked[0].id;
+          const def2 = ranked[1].id;
+          return [def1, def2];
+      }
+
+      function bareAttack(last, blocked, armor, attacks, live) {
+          const oppBlocks = live && live.oppBlockCounts ? live.oppBlockCounts : { 1: 0, 2: 0, 3: 0, 4: 0 };
+          const armorHistory = live && live.armorHistory ? live.armorHistory : { 1: [], 2: [], 3: [], 4: [] };
+          const baseOrder = [1, 4, 2, 3];
+          let lowestArmorZone = 0;
+          let bestArmorTrend = 0;
+          let bestTrendZone = 0;
+          if (armor) {
+              const zonesWithArmor = Object.keys(armor).map(id => Number(id)).filter(id => armor[id] != null && !isNaN(armor[id]));
+              if (zonesWithArmor.length > 0) {
+                  lowestArmorZone = zonesWithArmor.reduce((a, b) => armor[a] < armor[b] ? a : b);
+                  zonesWithArmor.forEach(id => {
+                      const hist = armorHistory[id] || [];
+                      if (hist.length >= 2) {
+                          const trend = hist[hist.length - 1] - hist[0];
+                          if (trend < bestArmorTrend) {
+                              bestArmorTrend = trend;
+                              bestTrendZone = id;
+                          }
+                      }
+                  });
+              }
+          }
+          let pool = baseOrder.filter(id => id !== last);
+          if (!pool.length) pool = baseOrder.slice();
+          const minOppBlocks = Math.min.apply(null, pool.map(id => oppBlocks[id] || 0));
+          let candidates = pool.filter(id => (oppBlocks[id] || 0) === minOppBlocks);
+          if (candidates.length === 0) candidates = pool.slice();
+          if (lowestArmorZone) {
+              if (!candidates.includes(lowestArmorZone)) {
+                  candidates.unshift(lowestArmorZone);
+              } else {
+                  const idx = candidates.indexOf(lowestArmorZone);
+                  if (idx > 0) {
+                      candidates.splice(idx, 1);
+                      candidates.unshift(lowestArmorZone);
+                  }
+              }
+          }
+          if (bestTrendZone && bestTrendZone !== lowestArmorZone) {
+              if (!candidates.includes(bestTrendZone)) {
+                  candidates.splice(1, 0, bestTrendZone);
+              } else {
+                  const idx = candidates.indexOf(bestTrendZone);
+                  if (idx > 1) {
+                      candidates.splice(idx, 1);
+                      candidates.splice(1, 0, bestTrendZone);
+                  }
+              }
           }
           const seen = {};
           (attacks || []).forEach((id, i) => { seen[id] = i; });
-          fresh.sort((a, b) => (seen[a] == null ? -1 : seen[a]) - (seen[b] == null ? -1 : seen[b]));
-          return fresh[0] || pool[0] || 4;
+          candidates.sort((a, b) => {
+              const sa = seen[a] == null ? -1 : seen[a];
+              const sb = seen[b] == null ? -1 : seen[b];
+              if (sa !== sb) return sa - sb;
+              return (oppBlocks[a] || 0) - (oppBlocks[b] || 0);
+          });
+          return candidates[0] || pool[0] || 4;
       }
       function pickZones(plan, live) {
           const buffs = live.buffs || [];
@@ -25654,32 +25810,41 @@ body.mw-helper-tip-on .simple-tooltip {
           const opp = live.opp || {};
           const blocked = live.blocked || {};
           const outcomes = live.outcomes || [];
-          const ranked = ZONES.slice().sort((a, b) => (opp[b.id] || 0) - (opp[a.id] || 0) || a.id - b.id);
-          const def = (opp[ranked[0].id] || 0) > 0 ? [ranked[0].id, ranked[1].id] : [2, 3];
-          const open = ZONES.slice().sort((a, b) => (blocked[a.id] || 0) - (blocked[b.id] || 0) || a.id - b.id);
-          const shut = ZONES.slice().sort((a, b) => (blocked[b.id] || 0) - (blocked[a.id] || 0) || a.id - b.id);
           const armor = opponentArmor();
           const weakest = armor ? ZONES.slice().sort((a, b) => (armor[a.id] - armor[b.id]) || a.id - b.id) : null;
           const last = turn ? live.attacks[turn - 1] : 0;
           let run = 0;
           for (let i = turn - 1; i >= 0 && live.attacks[i] === last; i--) run++;
           function otherThan(list, skip) {
-              const pool = list && list.length ? list : open;
+              const pool = list && list.length ? list : ZONES.slice().sort((a, b) => (blocked[a.id] || 0) - (blocked[b.id] || 0) || a.id - b.id);
               const rest = skip ? pool.filter(z => z.id !== skip) : pool;
               return (rest[0] || pool[0] || ZONES[2]).id;
           }
+          let def;
           let atk;
-          if (knockout) {
+          if (style === 'plain') {
+              def = pickDefenseZonesPlain(live);
+              atk = bareAttack(last, blocked, armor, live.attacks || [], live);
+          } else if (knockout) {
+              const ranked = ZONES.slice().sort((a, b) => (opp[b.id] || 0) - (opp[a.id] || 0) || a.id - b.id);
+              def = (opp[ranked[0].id] || 0) > 0 ? [ranked[0].id, ranked[1].id] : [2, 3];
               const prev = outcomes.slice(-2);
               const twoHits = prev.length === 2 && prev[0] === 'hit' && prev[1] === 'hit';
+              const shut = ZONES.slice().sort((a, b) => (blocked[b.id] || 0) - (blocked[a.id] || 0) || a.id - b.id);
               const covered = shut.find(z => (blocked[z.id] || 0) > 0);
               atk = twoHits && covered ? covered.id : otherThan(weakest, last);
           } else if (stubborn && last && run < 3) {
+              const ranked = ZONES.slice().sort((a, b) => (opp[b.id] || 0) - (opp[a.id] || 0) || a.id - b.id);
+              def = (opp[ranked[0].id] || 0) > 0 ? [ranked[0].id, ranked[1].id] : [2, 3];
               atk = last;
           } else if (stubborn) {
+              const ranked = ZONES.slice().sort((a, b) => (opp[b.id] || 0) - (opp[a.id] || 0) || a.id - b.id);
+              def = (opp[ranked[0].id] || 0) > 0 ? [ranked[0].id, ranked[1].id] : [2, 3];
               atk = otherThan(weakest, last);
           } else {
-              atk = bareAttack(last, blocked, armor, live.attacks || []);
+              const ranked = ZONES.slice().sort((a, b) => (opp[b.id] || 0) - (opp[a.id] || 0) || a.id - b.id);
+              def = (opp[ranked[0].id] || 0) > 0 ? [ranked[0].id, ranked[1].id] : [2, 3];
+              atk = bareAttack(last, blocked, armor, live.attacks || [], live);
           }
           return { atk: atk, def: def, style: style };
       }
