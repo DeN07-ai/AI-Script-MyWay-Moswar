@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MoswarBot by MY WAY DEN
 // @namespace    MY WAY
-// @version      3.37
+// @version      3.38
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -25989,6 +25989,9 @@ body.mw-helper-tip-on .simple-tooltip {
           const text = (btn && btn.innerText) || '';
           const choosing = /Выбери/.test(text);
           const finished = /Победители/.test(document.body.innerText || '');
+          if (!finished) {
+              A.resultHandled = false;
+          }
           if (!choosing) A.stepSent = false;
           A.phase = 'fighting';
           A.windowLine = choosing
@@ -26585,6 +26588,7 @@ body.mw-helper-tip-on .simple-tooltip {
           A.busyAt = 0;
           A.joinLock = false;
           A.joinHold = 0;
+          A.resultHandled = false;
           A.phase = 'wait_window';
           saveRun();
           paintButtons();
@@ -26598,6 +26602,7 @@ body.mw-helper-tip-on .simple-tooltip {
           e.stopPropagation();
           A.run = 'pause';
           A.busy = false;
+          A.resultHandled = false;
           saveRun();
           paintButtons();
           paintStatus();
@@ -26608,6 +26613,7 @@ body.mw-helper-tip-on .simple-tooltip {
           e.stopPropagation();
           A.run = 'idle';
           A.busy = false;
+          A.resultHandled = false;
           A.phase = 'idle';
           saveRun();
           paintButtons();
@@ -26622,6 +26628,7 @@ body.mw-helper-tip-on .simple-tooltip {
       ModuleSessionRegistry.register('arena', {
           onAbort: () => {
               A.run = 'idle';
+              A.resultHandled = false;
               saveRun();
               if (A.kickTimer) { clearTimeout(A.kickTimer); A.kickTimer = 0; }
               if (A.clockWatch) { try { A.clockWatch.disconnect(); } catch (e) { } A.clockWatch = null; }
@@ -26631,6 +26638,7 @@ body.mw-helper-tip-on .simple-tooltip {
           },
           onPause: () => {
               A.run = A.run === 'run' ? 'pause' : 'run';
+              A.resultHandled = false;
               saveRun();
               paintButtons();
               paintStatus();
