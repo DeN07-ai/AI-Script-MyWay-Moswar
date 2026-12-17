@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MoswarBot by MY WAY DEN
 // @namespace    MY WAY
-// @version      3.40
+// @version      4.0
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -25814,29 +25814,43 @@ body.mw-helper-tip-on .simple-tooltip {
           const opp = live.opp || {};
           const recent = live.oppRecentAttacks || [];
           const pattern = detectOpponentPattern(recent);
+          const ourLastAttacks = (live.attacks || []).slice(-3);
           const scores = { 1: 0, 2: 0, 3: 0, 4: 0 };
+
+          // База: статистика атак оппонента по зонам
           [1, 2, 3, 4].forEach(id => {
-              scores[id] = (opp[id] || 0) * 0.3;
+              scores[id] = (opp[id] || 0) * 0.35;
           });
+
+          // Недавние атаки оппонента — большой вес на последние ходы
           recent.forEach((zone, idx) => {
-              const weight = 0.1 + (0.15 * (idx / Math.max(1, recent.length - 1)));
+              const recency = recent.length - idx;
+              const weight = 0.25 + (0.35 * (recency / Math.max(1, recent.length)));
               scores[zone] = (scores[zone] || 0) + weight;
           });
+
+          // Если мы атаковали одну зону несколько раз подряд — оппонент скорее всего будет её блокировать
+          ourLastAttacks.forEach((zone, idx) => {
+              if (!zone) return;
+              const recency = ourLastAttacks.length - idx;
+              scores[zone] = (scores[zone] || 0) + (0.30 * recency);
+          });
+
+          // Паттерны оппонента
           if (pattern) {
               if (pattern.type === 'repeat') {
-                  scores[pattern.zone] = (scores[pattern.zone] || 0) + 1.5 * pattern.confidence;
+                  scores[pattern.zone] = (scores[pattern.zone] || 0) + 1.8 * pattern.confidence;
               } else if (pattern.type === 'alternate') {
-                  scores[pattern.next] = (scores[pattern.next] || 0) + 1.2 * pattern.confidence;
+                  scores[pattern.next] = (scores[pattern.next] || 0) + 1.5 * pattern.confidence;
                   const other = pattern.zones.find(z => z !== pattern.next);
-                  if (other) scores[other] = (scores[other] || 0) + 0.5 * pattern.confidence;
+                  if (other) scores[other] = (scores[other] || 0) + 0.7 * pattern.confidence;
               } else if (pattern.type === 'cycle') {
-                  scores[pattern.next] = (scores[pattern.next] || 0) + 1.0 * pattern.confidence;
+                  scores[pattern.next] = (scores[pattern.next] || 0) + 1.3 * pattern.confidence;
               }
           }
+
           const ranked = ZONES.slice().sort((a, b) => (scores[b.id] || 0) - (scores[a.id] || 0) || a.id - b.id);
-          const def1 = ranked[0].id;
-          const def2 = ranked[1].id;
-          return [def1, def2];
+          return [ranked[0].id, ranked[1].id];
       }
 
       function bareAttack(last, blocked, armor, attacks, live) {
@@ -25944,28 +25958,33 @@ body.mw-helper-tip-on .simple-tooltip {
               // Чем выше вероятность защиты, тем ниже оценка.
               score -= defProb * 1.5;
 
-              // Штраф за последовательные блокировки в зоне
+              // Штраф за последовательные блокировки в зоне — не исключаем, но сильно снижаем
               if (consecBlocked >= 2) {
-                  score -= (consecBlocked - 1) * 0.8;
+                  score -= (consecBlocked - 1) * 1.5;
               } else if (consecBlocked === 1) {
-                  score -= 0.3;
+                  score -= 0.8;
               }
 
               // Штраф за слишком частые атаки в одну зону (предсказуемость)
               if (count >= 3) {
-                  score -= Math.min(count - 2, 5) * 0.25;
+                  score -= Math.min(count - 2, 5) * 0.6;
               }
 
               // Бонус за зону с низкой броней противника (если данные есть)
               if (armor && armor[id] != null && !isNaN(armor[id])) {
                   const armorPct = Number(armor[id]);
-                  // Бронь ниже — зона слабее, выше оценка
                   score += (100 - armorPct) / 200; // от 0 до 0.5
               }
 
-              // Штраф за повтор последней атакованной зоны (избегаем немедленного повтора)
+              // Штраф за повтор последней атакованной зоны (ротация зон)
               if (id === lastAttackZone) {
-                  score -= 0.6;
+                  score -= 1.2;
+              }
+
+              // Бонус за зону, которую не атаковали последними — ротация
+              const last3 = attacks.slice(-3);
+              if (!last3.includes(id)) {
+                  score += 0.4;
               }
 
               // Учитываем общую статистику блоков противника в зоне
