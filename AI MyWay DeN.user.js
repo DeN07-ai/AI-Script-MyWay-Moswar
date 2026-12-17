@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI MyWay DeN
 // @namespace    MyWay.Moswar
-// @version      3.39
+// @version      3.40
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -25205,9 +25205,11 @@ body.mw-helper-tip-on .simple-tooltip {
       const LS_CFG = 'MYWAY_ARENA_CFG_V1';
       const LS_STATS = 'MYWAY_ARENA_STATS_V1';
       const LS_HIST = 'MYWAY_ARENA_HISTORY_V1';
+      const LS_HIST_SESSION = 'MYWAY_ARENA_BATTLE_HISTORY_V1';
       const LS_LIVE = 'MYWAY_ARENA_LIVE_V1';
       const LS_RUN = 'MYWAY_ARENA_RUN_V1';
       const LS_BUFFS = 'MYWAY_ARENA_BUFFS_V1';
+      let arenaPaintHistory = null;
 
       const BUFF_NAMES = {
           1: 'Взвешивание', 2: 'Двойная страховка', 3: 'Упорный!', 4: 'Весомый аргумент', 5: 'Дай списать!',
@@ -25216,6 +25218,35 @@ body.mw-helper-tip-on .simple-tooltip {
           17: 'Закалка', 18: 'Стартовый натиск', 19: 'Таран', 20: 'Кровоточащая рана', 21: 'Вампиризм',
           22: 'Чужая сила', 23: 'Ответ тяжеловесу'
       };
+
+      // Каталог усилений Арены с известными эффектами и ограничениями.
+      // Эффекты основаны на правилах из материалов Арены (правила.md).
+      const ARENA_ITEMS = {
+          'arena_item1':  { num: 1, name: 'Взвешивание',       effect: 'Рост урона к длинному бою',          type: 'damage_growth',   exclusive: [], conflicts: [] },
+          'arena_item2':  { num: 2, name: 'Двойная страховка', effect: 'Автоблок после двух угаданных блоков', type: 'defense',       exclusive: [], conflicts: [] },
+          'arena_item3':  { num: 3, name: 'Упорный!',          effect: 'Пробой блока на третьем ударе в зону', type: 'pierce',        exclusive: [], conflicts: [] },
+          'arena_item4':  { num: 4, name: 'Весомый аргумент',  effect: '+5% урона за ход, до +75% с 15-го',    type: 'damage_growth', exclusive: [], conflicts: [] },
+          'arena_item5':  { num: 5, name: 'Дай списать!',      effect: 'Снять 30% максимума соперника каждый 7-й ход', type: 'damage_amp', exclusive: [], conflicts: [] },
+          'arena_item6':  { num: 6, name: 'Нокаут!',           effect: 'Атака сквозь блок после двух попаданий', type: 'pierce',        exclusive: [], conflicts: [] },
+          'arena_item7':  { num: 7, name: 'Зеркало',           effect: 'Возврат 15% урона при блоке (первые 10 ходов)', type: 'reflect', exclusive: [], conflicts: [] },
+          'arena_item8':  { num: 8, name: 'Защитная Серия',    effect: '−7% входящего урона за пару блоков, до 7 раз', type: 'defense',   exclusive: [], conflicts: [] },
+          'arena_item9':  { num: 9, name: 'Пластырь',          effect: 'Лечение 10% максимума каждые 5 ходов',   type: 'heal',          exclusive: [10], conflicts: ['arena_item10'] },
+          'arena_item10': { num: 10, name: 'Берсерк',          effect: '+50% урона ниже 30% жизней',           type: 'damage_amp',    exclusive: [9], conflicts: ['arena_item9'] },
+          'arena_item11': { num: 11, name: 'Гомеопатия',       effect: 'Срывает первые 5 лечений соперника',     type: 'anti_heal',     exclusive: [], conflicts: [] },
+          'arena_item12': { num: 12, name: 'Ловкач',           effect: '+15% уворота, если удар мимо блока',     type: 'evasion',       exclusive: [], conflicts: [] },
+          'arena_item13': { num: 13, name: 'Запрет критов',    effect: 'Первые 5 критов снимают 1 жизнь',        type: 'defense',       exclusive: [], conflicts: [] },
+          'arena_item14': { num: 14, name: 'Допинг',           effect: '+10% максимума здоровья каждые 2 приёма (до 2 раз)', type: 'hp_growth',   exclusive: [16], conflicts: ['arena_item16'] },
+          'arena_item15': { num: 15, name: 'Глухая оборона',   effect: 'Урон ×0.5 обеих сторон первые 4 хода',   type: 'defense',       exclusive: [18, 19], conflicts: ['arena_item18', 'arena_item19'] },
+          'arena_item16': { num: 16, name: 'Запас прочности',  effect: 'Преимущество на 7-м ходе если у соперника больше ЖЗ', type: 'defense', exclusive: [14], conflicts: ['arena_item14'] },
+          'arena_item17': { num: 17, name: 'Закалка',          effect: '−20% урона с 5-го, −40% с 9-го, −60% с 13-го', type: 'defense',     exclusive: [], conflicts: [] },
+          'arena_item18': { num: 18, name: 'Стартовый натиск', effect: 'Попадания первых 5 ходов ×2 до защиты',    type: 'damage_amp',    exclusive: [15], conflicts: ['arena_item15'] },
+          'arena_item19': { num: 19, name: 'Таран',            effect: 'Первое попадание не менее 25% максимума соперника', type: 'damage_amp', exclusive: [15], conflicts: ['arena_item15'] },
+          'arena_item20': { num: 20, name: 'Кровоточащая рана',effect: 'Дополнительный урон со временем',         type: 'damage_amp',    exclusive: [], conflicts: [] },
+          'arena_item21': { num: 21, name: 'Вампиризм',        effect: 'Восстановление здоровья при ударе',      type: 'heal',          exclusive: [], conflicts: [] },
+          'arena_item22': { num: 22, name: 'Чужая сила',       effect: 'Использование характеристик соперника',   type: 'special',       exclusive: [], conflicts: [] },
+          'arena_item23': { num: 23, name: 'Ответ тяжеловесу', effect: 'Бонус против тяжёлого соперника',        type: 'special',       exclusive: [], conflicts: [] }
+      };
+
       const ZONES = [
           { id: 1, name: 'Голова' },
           { id: 2, name: 'Торс' },
@@ -25297,6 +25328,13 @@ body.mw-helper-tip-on .simple-tooltip {
               reserve: [],
               plan: 'plain',
               hint: 'В бой без приёмов. Удар ищет открытую зону и не стоит в падающей'
+          },
+          chameleon: {
+              title: 'Хамелеон',
+              buffs: [],
+              reserve: [],
+              plan: 'chameleon',
+              hint: 'Анализирует противника перед боем и подбирает усиления от 1 до 5'
           }
       };
 
@@ -25352,7 +25390,17 @@ body.mw-helper-tip-on .simple-tooltip {
           clockWatch: null,
           clockEl: null,
           lastClockTick: 0,
-          windowLine: 'Расписание ещё не прочитано.'
+          windowLine: 'Расписание ещё не прочитано.',
+          arenaPrepReady: false,
+          arenaPrepFightId: '',
+          arenaPrepSent: false,
+          arenaPrepSentAt: 0,
+          arenaPrepVerified: false,
+          arenaPrepBuffsSelected: false,
+          arenaHistory: [],
+          arenaHistoryFightId: '',
+          arenaHistoryLimit: 200,
+          arenaPrepStartRecorded: false
       };
       try {
           const savedRun = sessionStorage.getItem(LS_RUN) || localStorage.getItem(LS_RUN);
@@ -25537,7 +25585,15 @@ body.mw-helper-tip-on .simple-tooltip {
               oppRecentAttacks: [],
               oppBlockCounts: { 1: 0, 2: 0, 3: 0, 4: 0 },
               armorHistory: { 1: [], 2: [], 3: [], 4: [] },
-              turnNumber: 0
+              turnNumber: 0,
+              attackCount: { 1: 0, 2: 0, 3: 0, 4: 0 },
+              attackSuccess: { 1: 0, 2: 0, 3: 0, 4: 0 },
+              attackBlocked: { 1: 0, 2: 0, 3: 0, 4: 0 },
+              attackMissed: { 1: 0, 2: 0, 3: 0, 4: 0 },
+              damageTotal: { 1: 0, 2: 0, 3: 0, 4: 0 },
+              consecutiveBlocked: { 1: 0, 2: 0, 3: 0, 4: 0 },
+              defenseProbability: { 1: 0, 2: 0, 3: 0, 4: 0 },
+              lastAttackZone: 0
           };
           try { s = Object.assign(s, JSON.parse(sessionStorage.getItem(LS_LIVE) || '{}')); } catch (e) { }
           const id = fightId();
@@ -25555,7 +25611,15 @@ body.mw-helper-tip-on .simple-tooltip {
                   oppRecentAttacks: [],
                   oppBlockCounts: { 1: 0, 2: 0, 3: 0, 4: 0 },
                   armorHistory: { 1: [], 2: [], 3: [], 4: [] },
-                  turnNumber: 0
+                  turnNumber: 0,
+                  attackCount: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                  attackSuccess: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                  attackBlocked: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                  attackMissed: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                  damageTotal: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                  consecutiveBlocked: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                  defenseProbability: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                  lastAttackZone: 0
               };
           }
           if (!s.buffs || !s.buffs.length) s.buffs = saved.buffs;
@@ -25565,6 +25629,14 @@ body.mw-helper-tip-on .simple-tooltip {
           if (!s.oppBlockCounts) s.oppBlockCounts = { 1: 0, 2: 0, 3: 0, 4: 0 };
           if (!s.armorHistory) s.armorHistory = { 1: [], 2: [], 3: [], 4: [] };
           if (typeof s.turnNumber !== 'number') s.turnNumber = 0;
+          if (!s.attackCount) s.attackCount = { 1: 0, 2: 0, 3: 0, 4: 0 };
+          if (!s.attackSuccess) s.attackSuccess = { 1: 0, 2: 0, 3: 0, 4: 0 };
+          if (!s.attackBlocked) s.attackBlocked = { 1: 0, 2: 0, 3: 0, 4: 0 };
+          if (!s.attackMissed) s.attackMissed = { 1: 0, 2: 0, 3: 0, 4: 0 };
+          if (!s.damageTotal) s.damageTotal = { 1: 0, 2: 0, 3: 0, 4: 0 };
+          if (!s.consecutiveBlocked) s.consecutiveBlocked = { 1: 0, 2: 0, 3: 0, 4: 0 };
+          if (!s.defenseProbability) s.defenseProbability = { 1: 0, 2: 0, 3: 0, 4: 0 };
+          if (typeof s.lastAttackZone !== 'number') s.lastAttackZone = 0;
           return s;
       }
       function saveLive(s) { try { sessionStorage.setItem(LS_LIVE, JSON.stringify(s)); } catch (e) { } }
@@ -25585,6 +25657,8 @@ body.mw-helper-tip-on .simple-tooltip {
           const oppHits = { 1: 0, 2: 0, 3: 0, 4: 0 };
           const blocked = { 1: 0, 2: 0, 3: 0, 4: 0 };
           let ourOutcome = '';
+          let ourAttackZone = 0;
+          let ourAttackOutcome = '';
           const zoneRe = '(Голова|Торс|Пах|Ноги)';
           if (me && opp) {
               const reOpp = new RegExp(escapeRe(opp) + '[\\s\\S]{0,40}→[\\s\\S]{0,40}' + escapeRe(me) + '[\\s\\S]{0,20}:\\s*' + zoneRe, 'g');
@@ -25593,17 +25667,21 @@ body.mw-helper-tip-on .simple-tooltip {
               while ((m = reOpp.exec(text))) { const id = ZONE_BY_NAME[m[1]]; if (id) oppHits[id]++; }
               while ((m = reMe.exec(text))) {
                   const id = ZONE_BY_NAME[m[1]];
+                  ourAttackZone = id;
                   if (m[2] === 'БЛОК') {
                       if (id) blocked[id]++;
                       ourOutcome = 'block';
+                      ourAttackOutcome = 'block';
                   } else if (m[2] === 'МИМО') {
                       ourOutcome = 'miss';
+                      ourAttackOutcome = 'miss';
                   } else {
                       ourOutcome = 'hit';
+                      ourAttackOutcome = 'hit';
                   }
               }
           }
-          return { text: text, oppHits: oppHits, blocked: blocked, ourOutcome: ourOutcome };
+          return { text: text, oppHits: oppHits, blocked: blocked, ourOutcome: ourOutcome, ourAttackZone: ourAttackZone, ourAttackOutcome: ourAttackOutcome };
       }
 
       function savePicked(picked, plan) {
@@ -25651,6 +25729,26 @@ body.mw-helper-tip-on .simple-tooltip {
                   const count = scanned.blocked[id] || 0;
                   live.oppBlockCounts[id] = (Number(live.oppBlockCounts[id]) || 0) + count;
               });
+          }
+          // Запись нашей атаки по зоне
+          if (scanned.ourAttackZone) {
+              const z = scanned.ourAttackZone;
+              live.attackCount[z] = (Number(live.attackCount[z]) || 0) + 1;
+              live.lastAttackZone = z;
+              if (scanned.ourAttackOutcome === 'hit' || scanned.ourAttackOutcome === 'crit') {
+                  live.attackSuccess[z] = (Number(live.attackSuccess[z]) || 0) + 1;
+                  live.consecutiveBlocked[z] = 0;
+              } else if (scanned.ourAttackOutcome === 'block') {
+                  live.attackBlocked[z] = (Number(live.attackBlocked[z]) || 0) + 1;
+                  live.consecutiveBlocked[z] = (Number(live.consecutiveBlocked[z]) || 0) + 1;
+              } else if (scanned.ourAttackOutcome === 'miss') {
+                  live.attackMissed[z] = (Number(live.attackMissed[z]) || 0) + 1;
+                  live.consecutiveBlocked[z] = 0;
+              }
+              // Пересчёт вероятности защиты для зоны (блокировки / все атаки в зону)
+              const total = (live.attackCount[z] || 0);
+              const blockedCount = (live.attackBlocked[z] || 0) + (live.attackMissed[z] || 0);
+              live.defenseProbability[z] = total > 0 ? Math.round((blockedCount / total) * 1000) / 1000 : 0;
           }
           const armor = opponentArmor();
           if (armor) {
@@ -25801,9 +25899,141 @@ body.mw-helper-tip-on .simple-tooltip {
           });
           return candidates[0] || pool[0] || 4;
       }
+
+      // ===== ArenaTactic: адаптивный выбор направления атаки (режим «Без усилений») =====
+      // Оценивает каждую зону отдельно, разделяя урон и вероятность защиты.
+      function arenaTacticScore(live, armor, lastAttackZone) {
+          const zones = [1, 2, 3, 4];
+          const attackCount = live.attackCount || { 1: 0, 2: 0, 3: 0, 4: 0 };
+          const attackSuccess = live.attackSuccess || { 1: 0, 2: 0, 3: 0, 4: 0 };
+          const attackBlocked = live.attackBlocked || { 1: 0, 2: 0, 3: 0, 4: 0 };
+              const attackMissed = live.attackMissed || { 1: 0, 2: 0, 3: 0, 4: 0 };
+          const defenseProb = live.defenseProbability || { 1: 0, 2: 0, 3: 0, 4: 0 };
+          const consecutiveBlocked = live.consecutiveBlocked || { 1: 0, 2: 0, 3: 0, 4: 0 };
+          const damageTotal = live.damageTotal || { 1: 0, 2: 0, 3: 0, 4: 0 };
+          const oppBlocks = live.oppBlockCounts || { 1: 0, 2: 0, 3: 0, 4: 0 };
+          const attacks = live.attacks || [];
+          const outcomes = live.outcomes || [];
+
+          const scores = {};
+          const details = {};
+
+          zones.forEach(id => {
+              const zn = (ZONES.find(z => z.id === id) || {}).name || id;
+              const count = Number(attackCount[id]) || 0;
+              const success = Number(attackSuccess[id]) || 0;
+              const blocked = Number(attackBlocked[id]) || 0;
+              const missed = Number(attackMissed[id]) || 0;
+              const defProb = Number(defenseProb[id]) || 0;
+              const consecBlocked = Number(consecutiveBlocked[id]) || 0;
+              const dmg = Number(damageTotal[id]) || 0;
+              const oppBlock = Number(oppBlocks[id]) || 0;
+
+              // Базовая оценка: выигрышность зоны (успешные / все атаки в зону)
+              let score = 0.5; // нейтральная стартовая оценка
+
+              if (count > 0) {
+                  const hitRate = success / count;
+                  const blockRate = blocked / count;
+                  const missRate = missed / count;
+                  const effRate = (success - blocked) / count; // чистая эффективность
+                  score += effRate * 2.0; // высокая важность чистой эффективности
+              }
+
+              // Вероятность защиты противника — отдельный показатель, не урон.
+              // Чем выше вероятность защиты, тем ниже оценка.
+              score -= defProb * 1.5;
+
+              // Штраф за последовательные блокировки в зоне
+              if (consecBlocked >= 2) {
+                  score -= (consecBlocked - 1) * 0.8;
+              } else if (consecBlocked === 1) {
+                  score -= 0.3;
+              }
+
+              // Штраф за слишком частые атаки в одну зону (предсказуемость)
+              if (count >= 3) {
+                  score -= Math.min(count - 2, 5) * 0.25;
+              }
+
+              // Бонус за зону с низкой броней противника (если данные есть)
+              if (armor && armor[id] != null && !isNaN(armor[id])) {
+                  const armorPct = Number(armor[id]);
+                  // Бронь ниже — зона слабее, выше оценка
+                  score += (100 - armorPct) / 200; // от 0 до 0.5
+              }
+
+              // Штраф за повтор последней атакованной зоны (избегаем немедленного повтора)
+              if (id === lastAttackZone) {
+                  score -= 0.6;
+              }
+
+              // Учитываем общую статистику блоков противника в зоне
+              if (oppBlock > 0) {
+                  score -= Math.min(oppBlock, 4) * 0.15;
+              }
+
+              scores[id] = Math.max(score, 0);
+              details[id] = {
+                  zone: zn,
+                  count, success, blocked, missed,
+                  hitRate: count > 0 ? Math.round((success / count) * 1000) / 1000 : 0,
+                  blockRate: count > 0 ? Math.round((blocked / count) * 1000) / 1000 : 0,
+                  defProb,
+                  consecBlocked,
+                  dmg,
+                  oppBlock,
+                  score: Math.round(scores[id] * 1000) / 1000
+              };
+          });
+
+          return { scores, details };
+      }
+
+      function arenaTacticPick(live, armor) {
+          const last = (live.attacks && live.attacks.length) ? live.attacks[live.attacks.length - 1] : 0;
+          const result = arenaTacticScore(live, armor, last);
+          const { scores, details } = result;
+
+          // Диагностика: оценки всех зон
+          const zoneLines = [1, 2, 3, 4].map(id => {
+              const d = details[id];
+              return `${d.zone}: оценка=${d.score} (атаки=${d.count}, попадания=${d.success}, блоки=${d.blocked}, промахи=${d.missed}, защита_противн=${d.defProb}, подряд_блоков=${d.consecBlocked}, урон=${d.dmg}, блоки_противн=${d.oppBlock})`;
+          });
+          aLog('Атака: оценки зон — ' + zoneLines.join(' | '));
+
+          // Выбираем зону с наивысшей оценкой, с небольшой случайной поправкой между близкими оценками
+          const sorted = [1, 2, 3, 4].slice().sort((a, b) => scores[b] - scores[a]);
+          const best = sorted[0];
+          const bestScore = scores[best];
+
+          // Если несколько зон имеют близкие оценки (разница < 0.15), добавляем лёгкую случайность
+          const close = sorted.filter(id => Math.abs(scores[id] - bestScore) < 0.15);
+          let chosen = best;
+          if (close.length > 1) {
+              const r = Math.floor(Math.random() * close.length);
+              chosen = close[r];
+              aLog('Атака: несколько близких оценок, случайный выбор среди: ' + close.map(id => details[id].zone).join(', ') + ' → выбрано ' + details[chosen].zone);
+          } else {
+              aLog('Атака: выбрана зона ' + details[chosen].zone + ' (оценка ' + bestScore + ', причина: наивысшая оценка)')
+          }
+
+          // Логика выбора для отладки
+          const reasonParts = [];
+          const d = details[chosen];
+          if (d.defProb > 0.5) reasonParts.push('высокая защита противника');
+          if (d.consecBlocked >= 2) reasonParts.push('подряд блокируют');
+          if (d.count >= 3) reasonParts.push('уже атаковано часто');
+          if (d.hitRate > 0.6) reasonParts.push('хорошая попадаемость');
+          if (d.blockRate > 0.5) reasonParts.push('часто блокируется');
+          aLog('Атака: обоснование для ' + details[chosen].zone + ': ' + (reasonParts.length ? reasonParts.join(', ') : 'базовая оценка без выраженных отрицательных факторов'));
+
+          return chosen;
+      }
+
       function pickZones(plan, live) {
           const buffs = live.buffs || [];
-          const style = plan === 'plain' ? 'plain' : fightPlanOf(buffs);
+          const style = plan === 'plain' ? 'plain' : (plan === 'chameleon' ? 'chameleon' : fightPlanOf(buffs));
           const stubborn = style === 'stubborn';
           const knockout = style === 'knockout';
           const turn = (live.attacks || []).length;
@@ -25822,9 +26052,10 @@ body.mw-helper-tip-on .simple-tooltip {
           }
           let def;
           let atk;
-          if (style === 'plain') {
+          const isAdaptive = (style === 'plain' || style === 'chameleon');
+          if (isAdaptive) {
               def = pickDefenseZonesPlain(live);
-              atk = bareAttack(last, blocked, armor, live.attacks || [], live);
+              atk = arenaTacticPick(live, armor);
           } else if (knockout) {
               const ranked = ZONES.slice().sort((a, b) => (opp[b.id] || 0) - (opp[a.id] || 0) || a.id - b.id);
               def = (opp[ranked[0].id] || 0) > 0 ? [ranked[0].id, ranked[1].id] : [2, 3];
@@ -26042,6 +26273,8 @@ body.mw-helper-tip-on .simple-tooltip {
           const title = (STRATS[cfg.strategy] || {}).title || '';
           stats.lastResult = result + (pts ? ' ' + pts : '');
           saveStats();
+          arenaHistorySetResult(id, result);
+          if (arenaPaintHistory) arenaPaintHistory();
           rememberHistory({
               id: id,
               at: new Date().toISOString(),
@@ -26091,8 +26324,18 @@ body.mw-helper-tip-on .simple-tooltip {
           }
           const live = liveState();
           rememberTurn(live, scanned);
+          const fightId = (location.pathname || '').match(/\/fight\/(\d+)/);
+          const fid = fightId ? fightId[1] : '';
           const strat = STRATS[cfg.strategy] || STRATS.rampart;
           const pick = pickZones(strat.plan, live);
+          if (fid) {
+              const zn = (id) => (ZONES.find(z => z.id === id) || {}).name || id;
+              arenaHistoryRecord(fid, 'round', {
+                  attack: pick.atk, attackZone: zn(pick.atk),
+                  defend: pick.def, defendZones: pick.def.map(zn),
+                  style: pick.style
+              });
+          }
           const w = pageWindow();
           const jq = w.jQuery || w.$;
           function setBox(name, value) {
@@ -26122,29 +26365,68 @@ body.mw-helper-tip-on .simple-tooltip {
                   return;
               }
               if (field) field.value = 'arena';
-              const step = w.groupFightMakeStep;
-              if (typeof step === 'function') {
+
+              // Проверка кнопки «Готов»: текст должен быть «Ход готов — ударить» и кнопка не.disabled
+              const readyBtn = choiceButton();
+              const readyText = (readyBtn && readyBtn.innerText) || '';
+              const isReady = /Ход готов/.test(readyText) && readyBtn && !readyBtn.disabled;
+              const btnDisabled = readyBtn && readyBtn.disabled;
+              aLog('Готов: кнопка=#fight-button-text текст="' + readyText + '" готово=' + isReady + ' disabled=' + btnDisabled);
+
+              if (!isReady) {
+                  // Кнопка ещё не готова — не отправляем, ждём следующего тика
+                  aLog('Готов: кнопка ещё не готова к отправке, пропускаем этот тик');
+                  A.busy = false;
+                  return;
+              }
+
+              // Защита от повторной отправки одного хода
+              if (A.stepSent) {
+                  aLog('Готов: ход уже отправлен в этом тике, повторная отправка исключена');
+                  A.busy = false;
+                  return;
+              }
+
+              const beforeText = readyText;
+              const beforeDisabled = btnDisabled;
+
+              if (typeof w.groupFightMakeStep === 'function') {
                   A.stepSent = true;
                   live.attacks = (live.attacks || []).concat([pick.atk]).slice(-40);
                   saveLive(live);
-                  step.call(w);
-                  aLog(line + (decisionSeconds() != null ? (' · ' + decisionSeconds()) : ''));
+                  w.groupFightMakeStep.call(w);
+                  aLog('Готов: отправка через groupFightMakeStep — ' + line + (decisionSeconds() != null ? (' · ' + decisionSeconds()) : ''));
               } else {
-                  const now = choiceButton();
-                  const b2 = now && now.closest('button');
+                  const b2 = readyBtn && readyBtn.closest('button');
                   if (b2 && !b2.disabled) {
                       A.stepSent = true;
                       live.attacks = (live.attacks || []).concat([pick.atk]).slice(-40);
                       saveLive(live);
                       b2.click();
-                      aLog(line);
+                      aLog('Готов: отправка через клик кнопки — ' + line);
                   } else {
-                      aLog('Ход не отправился');
+                      aLog('Готов: кнопка недоступна для клика');
                       A.busy = false;
                       return;
                   }
               }
-              setTimeout(() => { A.busy = false; }, 500);
+
+              // Верификация: проверить, что состояние изменилось после отправки
+              setTimeout(() => {
+                  const afterBtn = choiceButton();
+                  const afterText = (afterBtn && afterBtn.innerText) || '';
+                  const afterDisabled = afterBtn && afterBtn.disabled;
+                  const stateChanged = (afterText !== beforeText) || (afterDisabled !== beforeDisabled);
+                  const stillReady = /Ход готов/.test(afterText) && afterBtn && !afterBtn.disabled;
+                  aLog('Готов: после отправки текст="' + afterText + '" disabled=' + afterDisabled + ' состояние_изменилось=' + stateChanged + ' всё_ещё_готово=' + stillReady);
+
+                  if (!stateChanged && stillReady) {
+                      aLog('Готов: ВНИМАНИЕ — состояние не изменилось после отправки, возможна неудачная отправка');
+                  } else if (stateChanged) {
+                      aLog('Готов: подтверждено изменение состояния интерфейса после отправки хода');
+                  }
+                  setTimeout(() => { A.busy = false; }, 500);
+              }, 400);
           }, 60);
       }
 
@@ -26451,7 +26733,7 @@ body.mw-helper-tip-on .simple-tooltip {
           try { kind = pageWindow().fightType || ''; } catch (e) { }
           if (kind && kind !== 'arena') return false;
           if (kind === 'arena') return true;
-          return !!document.querySelector('.fight-arena, .blindfight, [name="blindfight-attack"], .arena-fighter-zone');
+          return !!document.querySelector('.fight-arena, .blindfight, [name="blindfight-attack"], .arena-fighter-zone, .arena-prep');
       }
 
       async function chaseFight() {
@@ -26471,12 +26753,464 @@ body.mw-helper-tip-on .simple-tooltip {
           return false;
       }
 
+      // ===== ArenaPreparation: единый механизм подготовки к бою =====
+      // Обрабатывает страницу подготовки (.arena-prep) перед началом раундов.
+      function getPrepContainer() {
+          return document.querySelector('.arena-prep');
+      }
+      function getFightIdFromPage() {
+          const m = (location.pathname || '').match(/\/fight\/(\d+)/);
+          return m ? m[1] : '';
+      }
+      function getPrepItems() {
+          const container = getPrepContainer();
+          if (!container) return [];
+          const items = [];
+          container.querySelectorAll('.arena-prep-item').forEach(el => {
+              const code = el.getAttribute('data-code');
+              const amount = Number(el.getAttribute('data-amount') || '0');
+              const pressed = el.getAttribute('aria-pressed') === 'true';
+              const label = el.getAttribute('aria-label') || code;
+              if (code) items.push({ code, amount, pressed, label, el });
+          });
+          return items;
+      }
+      function getSelectedCount() {
+          const el = document.querySelector('.arena-prep-count');
+          if (el) {
+              const m = (el.innerText || '').match(/(\d+)\s*из\s*\d+/);
+              if (m) return Number(m[1]);
+          }
+          return getPrepItems().filter(i => i.pressed).length;
+      }
+      function getPrepReadyButton() {
+          return document.querySelector('.arena-prep-ready');
+      }
+      function getPrepDataReady() {
+          const prep = getPrepContainer();
+          if (!prep) return '';
+          return prep.getAttribute('data-ready') || '';
+      }
+      function getPrepTimeLeft() {
+          const prep = getPrepContainer();
+          if (!prep) return 0;
+          return Number(prep.getAttribute('data-left') || '0');
+      }
+      function isPrepPage() {
+          return !!getPrepContainer();
+      }
+      function isOurPrepReady() {
+          const ready = getPrepDataReady();
+          return ready === 'true' || ready === '1' || ready === 'yes';
+      }
+      async function selectPrepItem(item) {
+          if (!item || item.pressed) return true;
+          try {
+              item.el.click();
+              aLog('Подготовка: выбрано усиление ' + item.label + ' (' + item.code + ')');
+              return true;
+          } catch (e) {
+              aLog('Подготовка: ошибка выбора ' + item.code + ': ' + e);
+              return false;
+          }
+      }
+      async function clickPrepReady() {
+          const btn = getPrepReadyButton();
+          if (!btn) {
+              aLog('Подготовка: кнопка «Я готов» не найдена');
+              return false;
+          }
+          if (btn.disabled) {
+              aLog('Подготовка: кнопка «Я готов» недоступна (disabled)');
+              return false;
+          }
+          try {
+              btn.click();
+              aLog('Подготовка: нажата кнопка «Я готов»');
+              return true;
+          } catch (e) {
+              aLog('Подготовка: ошибка нажатия «Я готов»: ' + e);
+              return false;
+          }
+      }
+      async function verifyPrepReady() {
+          const ready = isOurPrepReady();
+          const btn = getPrepReadyButton();
+          const btnDisabled = btn ? btn.disabled : true;
+          const btnText = (btn && btn.innerText) || '';
+          const confirmed = ready || (btnDisabled && /готово|принят|подтвержден/i.test(btnText));
+          aLog('Подготовка: проверка готовности data-ready=' + getPrepDataReady() + ' disabled=' + btnDisabled + ' текст="' + btnText + '" подтверждено=' + confirmed);
+          return confirmed;
+      }
+      async function arenaPrepApplyPlain() {
+          const fightId = getFightIdFromPage();
+          if (A.arenaPrepFightId !== fightId) {
+              A.arenaPrepFightId = fightId;
+              A.arenaPrepReady = false;
+              A.arenaPrepSent = false;
+              A.arenaPrepSentAt = 0;
+              A.arenaPrepVerified = false;
+              aLog('Подготовка: новый бой ' + fightId + ', режим Без усилений');
+          }
+          if (A.arenaPrepVerified) return true;
+          const items = getPrepItems();
+          const selected = items.filter(i => i.pressed);
+          aLog('Подготовка: доступно усилений ' + items.length + ', выбрано ' + selected.length + ' (режим без усилений)');
+          if (selected.length > 0) {
+              const clearBtn = document.querySelector('.arena-prep-clear');
+              if (clearBtn && !clearBtn.disabled) {
+                  aLog('Подготовка: сбрасываю выбранные усиления (режим без усилений)');
+                  clearBtn.click();
+                  await new Promise(r => setTimeout(r, 300));
+              }
+          }
+          if (!A.arenaPrepSent) {
+              const ok = await clickPrepReady();
+              if (ok) {
+                  A.arenaPrepSent = true;
+                  A.arenaPrepSentAt = Date.now();
+                  return false;
+              }
+              return false;
+          }
+          if (Date.now() - A.arenaPrepSentAt > 1000 && !A.arenaPrepVerified) {
+              const confirmed = await verifyPrepReady();
+              if (confirmed) {
+                  A.arenaPrepVerified = true;
+                  A.arenaPrepReady = true;
+                  aLog('Подготовка: готовность подтверждена (Без усилений)');
+                  const fId = getFightIdFromPage();
+                  const items = getPrepItems();
+                  const sel = items.filter(i => i.pressed).map(i => i.code);
+                  arenaHistoryRecord(fId, 'prep_ready', { plan: 'plain', buffs: sel });
+                  setPhase('prep_ready', 'готов к бою');
+                  return true;
+              } else {
+                  A.arenaPrepSent = false;
+                  aLog('Подготовка: готовность не подтверждена, повторная попытка');
+              }
+          }
+          return false;
+      }
+      function getOpponentStats() {
+          const stats = { hp: null, attack: null, defense: null, armor: null };
+          const text = (document.body.innerText || '').replace(/\s+/g, ' ');
+          const hpMatch = text.match(/(\d[\d\s]*)\s*\/\s*(\d[\d\s]*)/);
+          if (hpMatch) {
+              stats.hp = Number(hpMatch[2].replace(/\s/g, ''));
+              stats.hpCurrent = Number(hpMatch[1].replace(/\s/g, ''));
+          }
+          return stats;
+      }
+      function getOurStats() {
+          const stats = { hp: null };
+          const hp = arenaHp();
+          if (hp != null) stats.hp = hp;
+          return stats;
+      }
+      function itemEffectName(code) {
+          const n = Number(String(code).replace('arena_item', ''));
+          return BUFF_NAMES[n] || code;
+      }
+      async function arenaPrepApplyChameleon() {
+          const fightId = getFightIdFromPage();
+          if (A.arenaPrepFightId !== fightId) {
+              A.arenaPrepFightId = fightId;
+              A.arenaPrepReady = false;
+              A.arenaPrepSent = false;
+              A.arenaPrepSentAt = 0;
+              A.arenaPrepVerified = false;
+              A.arenaPrepBuffsSelected = false;
+              aLog('Подготовка: новый бой ' + fightId + ', режим Хамелеон');
+          }
+          if (A.arenaPrepVerified) return true;
+          const items = getPrepItems();
+          const selected = items.filter(i => i.pressed);
+          const oppStats = getOpponentStatsFromPrep();
+          const ourStats = getOurStatsFromPrep();
+          aLog('Подготовка: Хамелеон — доступно ' + items.length + ' усилений, выбрано ' + selected.length);
+          aLog('Подготовка: Хамелеон — наши характеристики: ' + JSON.stringify(ourStats));
+          aLog('Подготовка: Хамелеон — характеристики соперника: ' + JSON.stringify(oppStats));
+
+          const oppHp = oppStats.hp || 0;
+          const ourHp = ourStats.hp || 0;
+          const hpKnown = oppStats.hp != null && ourStats.hp != null;
+          const ratio = hpKnown && ourHp > 0 ? oppHp / ourHp : (oppHp > 0 ? 2 : 1);
+
+          // Авто-определение политики по соотношению HP противник/нас
+          let policy = 'none';
+          let policyCfg = null;
+          if (ratio >= 1.5) {
+              policy = 'decisive';
+              policyCfg = { threshold: 1.5, maxSlots: 5, minScore: 30, prefer: 'damage' };
+          } else if (ratio >= 1.3) {
+              policy = 'balanced';
+              policyCfg = { threshold: 1.3, maxSlots: 3, minScore: 50, prefer: 'mixed' };
+          } else if (ratio >= 1.1) {
+              policy = 'economy';
+              policyCfg = { threshold: 1.1, maxSlots: 2, minScore: 70, prefer: 'defense' };
+          } else {
+              policy = 'none';
+          }
+
+          const shouldUseBuffs = hpKnown ? (policy !== 'none') : true;
+          aLog('Подготовка: Хамелеон — HP известны=' + hpKnown + ', соотношение противник/нас = ' + ratio.toFixed(2) + ', политика=' + policy + ', нужно ли усилить = ' + shouldUseBuffs);
+
+          // Этап 1: выбор и активация усилений (если ещё не сделано)
+          if (!A.arenaPrepBuffsSelected) {
+              if (!shouldUseBuffs) {
+                  aLog('Подготовка: Хамелеон — противник не на 1.1x сильнее, усиления не целесообразны (экономия)');
+                  if (selected.length > 0) {
+                      const clearBtn = document.querySelector('.arena-prep-clear');
+                      if (clearBtn && !clearBtn.disabled) { clearBtn.click(); await new Promise(r => setTimeout(r, 300)); }
+                  }
+              } else {
+                  const toSelect = evaluateChameleonCombination(items, oppHp, ourHp, ratio, policyCfg);
+                  aLog('Подготовка: Хамелеон — выбрано усилений (' + policy + '): ' + toSelect.length + ' из максимума ' + policyCfg.maxSlots);
+                  for (const item of toSelect) {
+                      await selectPrepItem(item);
+                      await new Promise(r => setTimeout(r, 200));
+                  }
+              }
+              A.arenaPrepBuffsSelected = true;
+              return false;
+          }
+
+          // Этап 2: нажатие «Я готов»
+          if (!A.arenaPrepSent) {
+              const btn = getPrepReadyButton();
+              if (!btn) {
+                  aLog('Подготовка: кнопка «Я готов» не найдена на странице');
+                  return false;
+              }
+              if (btn.disabled) {
+                  aLog('Подготовка: кнопка «Я готов» недоступна (disabled), ждём активации');
+                  return false;
+              }
+              const ok = await clickPrepReady();
+              if (ok) {
+                  A.arenaPrepSent = true;
+                  A.arenaPrepSentAt = Date.now();
+                  return false;
+              }
+              return false;
+          }
+
+          // Этап 3: верификация готовности
+          if (Date.now() - A.arenaPrepSentAt > 1000 && !A.arenaPrepVerified) {
+              const confirmed = await verifyPrepReady();
+              if (confirmed) {
+                  A.arenaPrepVerified = true;
+                  A.arenaPrepReady = true;
+                  aLog('Подготовка: готовность подтверждена (Хамелеон)');
+                  const fId = getFightIdFromPage();
+                  const curItems = getPrepItems();
+                  const sel = curItems.filter(i => i.pressed).map(i => i.code);
+                  arenaHistoryRecord(fId, 'prep_ready', { plan: 'chameleon', policy: policy, ratio: ratio, buffs: sel });
+                  setPhase('prep_ready', 'готов к бою');
+                  return true;
+              } else {
+                  A.arenaPrepSent = false;
+                  aLog('Подготовка: готовность не подтверждена, повторная попытка');
+              }
+          }
+          return false;
+      }
+
+      function getOpponentStatsFromPrep() {
+          const stats = { hp: null, attack: null, defense: null, armor: null };
+          const hpTitles = document.querySelectorAll('.arena-fighter-hp-title');
+          if (hpTitles.length >= 2) {
+              const m = (hpTitles[1].textContent || '').match(/(\d[\d\s]*)\s*\/\s*(\d[\d\s]*)/);
+              if (m) {
+                  stats.hp = Number(m[2].replace(/\s/g, ''));
+                  stats.hpCurrent = Number(m[1].replace(/\s/g, ''));
+              }
+          }
+          return stats;
+      }
+
+      function getOurStatsFromPrep() {
+          const stats = { hp: null };
+          const hpTitles = document.querySelectorAll('.arena-fighter-hp-title');
+          if (hpTitles.length >= 1) {
+              const m = (hpTitles[0].textContent || '').match(/(\d[\d\s]*)\s*\/\s*(\d[\d\s]*)/);
+              if (m) {
+                  stats.hp = Number(m[2].replace(/\s/g, ''));
+              }
+          }
+          if (stats.hp == null) {
+              const hp = arenaHp();
+              if (hp != null) stats.hp = hp;
+          }
+          return stats;
+      }
+
+      function evaluateChameleonCombination(items, oppHp, ourHp, ratio, policyCfg) {
+          const bag = readBag() || {};
+          const selectedCodes = new Set();
+          const result = [];
+          const maxSlots = policyCfg ? policyCfg.maxSlots : 4;
+          const minScore = policyCfg ? policyCfg.minScore : 50;
+          const prefer = policyCfg ? policyCfg.prefer : 'mixed';
+
+          const candidates = items.filter(i => i.amount > 0 && !i.pressed);
+          const scored = [];
+
+          for (const item of candidates) {
+              const info = ARENA_ITEMS[item.code];
+              if (!info) continue;
+              const qty = Number(bag[item.code] || 0);
+              if (qty < 1) continue;
+
+              let score = 50;
+              const type = info.type;
+
+              if (type === 'defense') {
+                  score += ratio > 1.3 ? 35 : ratio > 1.1 ? 20 : 10;
+                  if (prefer === 'defense') score += 10;
+              } else if (type === 'heal') {
+                  score += ratio > 1.2 ? 25 : ratio > 1.1 ? 10 : 0;
+                  if (prefer === 'defense') score += 5;
+              } else if (type === 'damage_amp' || type === 'damage_growth') {
+                  score += ratio > 1.3 ? 15 : ratio > 1.1 ? 5 : -5;
+                  if (prefer === 'damage') score += 15;
+              } else if (type === 'pierce') {
+                  score += ratio > 1.1 ? 15 : 5;
+              } else if (type === 'reflect') {
+                  score += ratio > 1.2 ? 15 : 5;
+              } else if (type === 'anti_heal') {
+                  score += 10;
+              } else if (type === 'evasion') {
+                  score += 10;
+              } else if (type === 'hp_growth') {
+                  score += ratio > 1.2 ? 20 : 5;
+              } else if (type === 'special') {
+                  score += ratio > 1.3 ? 15 : 5;
+              }
+
+              if (info.exclusive && info.exclusive.length > 0) {
+                  let conflict = false;
+                  for (const exc of info.exclusive) {
+                      const excCode = 'arena_item' + exc;
+                      if (selectedCodes.has(excCode)) { conflict = true; break; }
+                  }
+                  if (conflict) { score -= 40; }
+              }
+
+              if (qty <= 1) score -= 5;
+
+              scored.push({ item, score, code: item.code, qty });
+          }
+
+          scored.sort((a, b) => b.score - a.score);
+
+          for (const cand of scored) {
+              if (result.length >= maxSlots) break;
+              if (cand.score < minScore) break;
+
+              const info = ARENA_ITEMS[cand.code];
+              let conflict = false;
+              if (info.conflicts) {
+                  for (const sel of result) {
+                      if (info.conflicts.indexOf(sel.code) >= 0) { conflict = true; break; }
+                  }
+              }
+              if (conflict) continue;
+
+              result.push(cand);
+              selectedCodes.add(cand.code);
+              aLog('Подготовка: Хамелеон — кандидат ' + (info.name || cand.code) + ' (оценка=' + cand.score + ', остаток=' + cand.qty + ') добавлен');
+          }
+
+          return result.map(c => c.item);
+      }
+
+      // ---------- История боя (Direction A) ----------
+      function arenaHistoryLoad() {
+          try { return JSON.parse(sessionStorage.getItem(LS_HIST_SESSION) || '{}'); } catch (e) { return {}; }
+      }
+      function arenaHistorySave(history) {
+          try {
+              const keys = Object.keys(history);
+              if (keys.length > A.arenaHistoryLimit) {
+                  keys.sort((a, b) => (history[b].updatedAt || 0) - (history[a].updatedAt || 0));
+                  keys.slice(A.arenaHistoryLimit).forEach(k => delete history[k]);
+              }
+              sessionStorage.setItem(LS_HIST_SESSION, JSON.stringify(history));
+          } catch (e) { }
+      }
+      function arenaHistoryRecord(fightId, type, data) {
+          if (!fightId) return;
+          const history = arenaHistoryLoad();
+          if (!history[fightId]) {
+              history[fightId] = { fightId, startedAt: Date.now(), events: [], result: '', updatedAt: Date.now() };
+          }
+          const entry = { t: Date.now(), type, data: data || {} };
+          history[fightId].events.push(entry);
+          history[fightId].updatedAt = Date.now();
+          if (history[fightId].events.length > 100) history[fightId].events = history[fightId].events.slice(-100);
+          arenaHistorySave(history);
+          A.arenaHistoryFightId = fightId;
+      }
+      function arenaHistorySetResult(fightId, result) {
+          if (!fightId) return;
+          const history = arenaHistoryLoad();
+          if (history[fightId]) {
+              history[fightId].result = result;
+              history[fightId].endedAt = Date.now();
+              history[fightId].updatedAt = Date.now();
+              arenaHistorySave(history);
+          }
+      }
+      function arenaHistoryExport() {
+          const history = arenaHistoryLoad();
+          return JSON.stringify(history, null, 2);
+      }
+      function arenaHistoryCopy(fightId) {
+          const history = arenaHistoryLoad();
+          const fight = history[fightId];
+          if (!fight) return '';
+          const lines = ['Бой #' + fight.fightId, 'Начато: ' + new Date(fight.startedAt).toLocaleString(), 'Результат: ' || fight.result || '—', 'События:'];
+          fight.events.forEach(e => {
+              lines.push('  [' + new Date(e.t).toLocaleTimeString() + '] ' + e.type + ' ' + JSON.stringify(e.data));
+          });
+          return lines.join('\n');
+      }
+
+      async function arenaPreparation() {
+          if (!isPrepPage()) return false;
+          if (!isLive()) return false;
+          if (A.busy) return false;
+          const plan = (STRATS[cfg.strategy] || {}).plan || 'plain';
+          const fightId = getFightIdFromPage();
+          if (fightId && A.arenaPrepFightId !== fightId) {
+              A.arenaPrepStartRecorded = false;
+          }
+          if (fightId && !A.arenaPrepStartRecorded) {
+              arenaHistoryRecord(fightId, 'prep_start', { plan });
+              A.arenaPrepStartRecorded = true;
+              aLog('Подготовка: обнаружена страница подготовки, режим=' + plan + ', fight=' + fightId);
+          }
+          if (plan === 'chameleon') {
+              return await arenaPrepApplyChameleon();
+          } else {
+              return await arenaPrepApplyPlain();
+          }
+      }
       async function arenaTick() {
           try {
               flushArenaTelegram();
               if (stats.weekKey !== weekKeyNow()) { stats.weekKey = weekKeyNow(); stats.wins = 0; stats.fights = 0; saveStats(); }
               watchServerClock();
               releaseStuckBusy();
+              if (isPrepPage()) {
+                  const prepDone = await arenaPreparation();
+                  if (prepDone) {
+                      A.arenaPrepReady = true;
+                  }
+                  return;
+              }
               if (onFightPage()) { arenaFightTick(); return; }
               let data = null;
               try { data = await fetchArenaStatus(false); } catch (e) { data = A.server; }
@@ -26616,6 +27350,17 @@ body.mw-helper-tip-on .simple-tooltip {
           <label title="Лимит боёв в неделю">до <input id="arena-cfg-maxfights" type="number" min="1" max="50" class="mw-input" style="width:46px;padding:1px 4px;"></label>
         </div>
         <div id="mw-arena-log" style="max-height:72px;overflow-y:auto;font-size:11px;line-height:1.3;opacity:.85;"></div>
+        <div id="mw-arena-history" style="margin-top:8px;padding:6px 8px;border-radius:10px;background:rgba(0,0,0,.15);font-size:11px;line-height:1.3;display:none;">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;cursor:pointer;" onclick="this.parentNode.querySelector('#mw-arena-history-list').style.display = this.parentNode.querySelector('#mw-arena-history-list').style.display === 'none' ? 'block' : 'none';">
+            <span style="font-weight:700;">История боя</span>
+            <span id="mw-arena-history-toggle" style="font-size:10px;">▼</span>
+          </div>
+          <div id="mw-arena-history-list" style="display:none;max-height:140px;overflow-y:auto;margin-bottom:6px;"></div>
+          <div style="display:flex;gap:6px;">
+            <button id="arena-history-copy" class="mw-btn" style="flex:1;font-size:10px;padding:3px 6px;">Скопировать бой</button>
+            <button id="arena-history-export" class="mw-btn" style="flex:1;font-size:10px;padding:3px 6px;">Экспортировать историю</button>
+          </div>
+        </div>
       `;
 
       const $ = (s) => ui.panel.querySelector(s);
@@ -26786,6 +27531,66 @@ body.mw-helper-tip-on .simple-tooltip {
           aLog('Стоп');
           tgArena('Стоп');
       };
+
+      // ---------- История боя UI ----------
+      $('#arena-history-copy').onclick = (e) => {
+          e.stopPropagation();
+          const fid = A.arenaHistoryFightId || getFightIdFromPage();
+          const text = arenaHistoryCopy(fid);
+          if (text) {
+              navigator.clipboard.writeText(text).then(() => {
+                  aLog('История боя #' + fid + ' скопирована в буфер');
+              }).catch(() => {
+                  aLog('Не удалось скопировать историю боя');
+              });
+          } else {
+              aLog('Нет истории для боя #' + fid);
+          }
+      };
+      $('#arena-history-export').onclick = (e) => {
+          e.stopPropagation();
+          const json = arenaHistoryExport();
+          const blob = new Blob([json], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'arena_history_' + new Date().toISOString().slice(0, 16) + '.json';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          aLog('История боя экспортирована');
+      };
+
+      function paintHistory() {
+          const list = $('#mw-arena-history-list');
+          const box = $('#mw-arena-history');
+          const toggle = $('#mw-arena-history-toggle');
+          if (!list || !box) return;
+          const history = arenaHistoryLoad();
+          const keys = Object.keys(history).sort((a, b) => (history[b].updatedAt || 0) - (history[a].updatedAt || 0));
+          if (keys.length === 0) {
+              list.innerHTML = '<div style="opacity:.6;">История пуста</div>';
+              box.style.display = 'none';
+              return;
+          }
+          box.style.display = 'block';
+          let html = '';
+          keys.slice(0, 10).forEach(k => {
+              const f = history[k];
+              const resColor = f.result === 'Победа' ? '#4caf50' : f.result === 'Поражение' ? '#f44336' : '#9e9e9e';
+              const evCount = f.events ? f.events.length : 0;
+              html += '<div style="padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.08);font-size:10px;">';
+              html += '<b>Бой #' + f.fightId + '</b> <span style="color:' + resColor + ';">[' + (f.result || '—') + ']</span>';
+              html += '<div style="opacity:.7;">' + new Date(f.startedAt || 0).toLocaleString() + ' · ' + evCount + ' событий</div>';
+              html += '</div>';
+          });
+          list.innerHTML = html;
+          if (toggle) toggle.textContent = box.style.display === 'none' ? '▶' : '▼';
+      }
+
+      paintHistory();
+      arenaPaintHistory = paintHistory;
       paintButtons();
       paintModes();
       paintStatus();
