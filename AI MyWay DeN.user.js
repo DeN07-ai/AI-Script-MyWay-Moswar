@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI MyWay DeN
 // @namespace    MyWay.Moswar
-// @version      4.0
+// @version      4.1
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -2001,6 +2001,12 @@
       pointer-events: none;
   }
 
+  @keyframes arena-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 var(--arena-active-glow); transform: scale(1); }
+      50% { box-shadow: 0 0 0 6px var(--arena-active-glow); transform: scale(1.02); }
+  }
+  .arena-strategy-icon.active { animation: arena-pulse 1.5s ease-in-out infinite; }
+
   .mw-mod-label {
       flex:1; opacity:1; white-space:nowrap; overflow:hidden;
       font-weight:800; font-size:15px; letter-spacing:-0.01em; color:#1a1410;
@@ -2918,6 +2924,17 @@
 
           requestAnimationFrame(() => {
               panelEl.classList.remove('mw-panel-hidden');
+          });
+      }
+
+      // Force arena statistics update when arena panel is shown
+      if (id === 'arena') {
+          forceArenaStatisticsUpdate();
+          const board = readArenaBoard();
+          updateArenaDisplay(board, A.server);
+          if (typeof arenaPaintHistory === 'function') arenaPaintHistory();
+          requestAnimationFrame(() => {
+              if (panelEl._centerActiveCarousel) panelEl._centerActiveCarousel();
           });
       }
   }
@@ -19486,6 +19503,7 @@ body.mw-helper-tip-on .simple-tooltip {
           if (sum) sum.textContent = String(pickedCount());
       }
 
+      
       function paintButtons() {
           const start = document.getElementById('tcshop-start');
           const pause = document.getElementById('tcshop-pause');
@@ -25208,7 +25226,9 @@ body.mw-helper-tip-on .simple-tooltip {
       const LS_HIST_SESSION = 'MYWAY_ARENA_BATTLE_HISTORY_V1';
       const LS_LIVE = 'MYWAY_ARENA_LIVE_V1';
       const LS_RUN = 'MYWAY_ARENA_RUN_V1';
+      const LS_WAITING = 'MYWAY_ARENA_WAITING_V1';
       const LS_BUFFS = 'MYWAY_ARENA_BUFFS_V1';
+      const LS_COUNTERS = 'MYWAY_ARENA_COUNTERS_V1';
       let arenaPaintHistory = null;
 
       const BUFF_NAMES = {
@@ -25294,6 +25314,20 @@ body.mw-helper-tip-on .simple-tooltip {
               plan: 'mirror',
               hint: 'Первые ходы зеркалом, дальше автоблок, чужая сила и ответ'
           },
+          plain: {
+              title: 'Без усилений',
+              buffs: [],
+              reserve: [],
+              plan: 'plain',
+              hint: 'В бой без приёмов. Удар ищет открытую зону и не стоит в падающей'
+          },
+          chameleon: {
+              title: 'Хамелеон',
+              buffs: [],
+              reserve: [],
+              plan: 'chameleon',
+              hint: 'Анализирует противника перед боем и подбирает усиления от 1 до 5'
+          },
           deaf: {
               title: 'Глухая оборона',
               buffs: [15, 17, 13, 8, 11],
@@ -25321,20 +25355,6 @@ body.mw-helper-tip-on .simple-tooltip {
               reserve: [13, 2, 12],
               plan: 'stubborn',
               hint: 'На седьмой ход, если у соперника больше жизней'
-          },
-          plain: {
-              title: 'Без усилений',
-              buffs: [],
-              reserve: [],
-              plan: 'plain',
-              hint: 'В бой без приёмов. Удар ищет открытую зону и не стоит в падающей'
-          },
-          chameleon: {
-              title: 'Хамелеон',
-              buffs: [],
-              reserve: [],
-              plan: 'chameleon',
-              hint: 'Анализирует противника перед боем и подбирает усиления от 1 до 5'
           }
       };
 
@@ -25400,7 +25420,23 @@ body.mw-helper-tip-on .simple-tooltip {
           arenaHistory: [],
           arenaHistoryFightId: '',
           arenaHistoryLimit: 200,
-          arenaPrepStartRecorded: false
+          arenaPrepStartRecorded: false,
+          nextRegistrationAt: 0,
+          lastDefendZones: [0, 0],
+          backgroundNextAllowedAt: 0,
+          backgroundInFlight: false,
+          backgroundFailures: 0,
+          backgroundLastLogAt: 0,
+          registrationSource: '',
+          registrationDetectedAt: 0,
+          waitingPersisted: false,
+          // Arena statistics (independent of current page)
+          statsNextUpdateAt: 0,
+          statsInFlight: false,
+          statsFailures: 0,
+          statsLastLogAt: 0,
+          lastStatsData: null,
+          lastStatsAt: 0
       };
       try {
           const savedRun = sessionStorage.getItem(LS_RUN) || localStorage.getItem(LS_RUN);
@@ -25422,12 +25458,44 @@ body.mw-helper-tip-on .simple-tooltip {
           try { if (typeof unsafeWindow !== 'undefined' && unsafeWindow) return unsafeWindow; } catch (e) { }
           return window;
       }
+      function persistWaitingState() {
+          if (A.phase === 'waiting_registration') {
+              try {
+                  sessionStorage.setItem(LS_WAITING, JSON.stringify({
+                      phase: A.phase,
+                      nextRegistrationAt: Number(A.nextRegistrationAt) || 0,
+                      savedAt: Date.now()
+                  }));
+                  A.waitingPersisted = true;
+              } catch (e) { }
+          } else if (A.waitingPersisted) {
+              try { sessionStorage.removeItem(LS_WAITING); } catch (e) { }
+              A.waitingPersisted = false;
+          }
+      }
+
+      function restoreWaitingState() {
+          let saved = null;
+          try { saved = JSON.parse(sessionStorage.getItem(LS_WAITING) || 'null'); } catch (e) { }
+          if (!saved || saved.phase !== 'waiting_registration') return;
+          if (A.run !== 'run') return;
+          if (onFightPage()) return;
+          A.phase = 'waiting_registration';
+          A.phaseAt = Number(saved.savedAt) || Date.now();
+          A.nextRegistrationAt = Number(saved.nextRegistrationAt) || 0;
+          A.waitingPersisted = true;
+          aLog('Восстановлено ожидание записи после обновления страницы');
+          paintStatus();
+      }
+
       function setPhase(p, note) {
           if (A.phase === p) return;
+          const prev = A.phase;
           A.phase = p;
           A.phaseAt = Date.now();
-          aLog('Фаза: ' + p + (note ? ' — ' + note : ''));
+          aLog('Фаза: ' + prev + ' → ' + p + (note ? ' — ' + note : ''));
           paintStatus();
+          persistWaitingState();
       }
 
       function aLog(txt) {
@@ -25466,29 +25534,125 @@ body.mw-helper-tip-on .simple-tooltip {
           const series = (text.match(/Серия:\s*<b>([^<]+)<\/b>/) || [])[1] || '';
           const fights = (text.match(/Бои:\s*<b>([^<]+)<\/b>/) || [])[1] || '';
           const tickets = (text.match(/playerTicketsAmount:\s*(\d+)/) || [])[1];
-          if (!place && tickets == null) return null;
+          
+          // Parse clan data from HTML
+          let clanPlace = '';
+          let clanPoints = '';
+          let clanName = '';
+          let clanIcon = '';
+          
+          // Clan progress: look for .arena-clan-progress pattern in HTML
+          const clanProgressMatch = text.match(/arena-clan-progress[^>]*>([\s\S]{0,200})/);
+          if (clanProgressMatch) {
+              const clanHtml = clanProgressMatch[1];
+              const placeMatch = clanHtml.match(/(\d+)[-–]?е?\s*место/i);
+              const pointsMatch = clanHtml.match(/([\d\s]+)\s*очков/i);
+              const nameMatch = clanHtml.match(/<strong[^>]*>([^<]+)\s*·/);
+              if (placeMatch) clanPlace = placeMatch[1];
+              if (pointsMatch) clanPoints = pointsMatch[1].replace(/\s+/g, '');
+              if (nameMatch) clanName = nameMatch[1].trim();
+          }
+          
+          // Clan icon from HTML
+          const clanIconMatch = text.match(/<img[^>]+src=["']([^"']*\/clan\/[^"']*_ico[^"']*)["']/);
+          if (clanIconMatch) clanIcon = clanIconMatch[1];
+          
+          if (!place && tickets == null && !clanPlace) return null;
           return {
-              place: place.trim(),
-              points: points.trim(),
-              series: series.trim(),
-              fights: fights.trim(),
+              player: {
+                  place: place.trim(),
+                  points: points.trim(),
+                  series: series.trim(),
+                  fights: fights.trim()
+              },
+              clan: {
+                  place: clanPlace,
+                  points: clanPoints,
+                  name: clanName,
+                  icon: clanIcon
+              },
               tickets: tickets == null ? '' : tickets
           };
       }
       function readArenaBoard() {
-          let board = null;
+          let board = { clan: {}, player: {}, tickets: '', playerName: '', clanName: '', clanIcon: '', playerIcon: '' };
+
+          // Player rating: .battle2025-ratings-header-current-place
           document.querySelectorAll('.battle2025-ratings-header-current-place').forEach(el => {
               const t = (el.innerText || '').replace(/\s+/g, ' ');
+              // Try to get actual points from title attribute of the <b> tag
+              const pointsEl = el.querySelector('b[data-arena-amount]');
+              const actualPoints = pointsEl ? (pointsEl.getAttribute('title') || pointsEl.textContent) : null;
               const m = t.match(/Место:\s*([^\s·]+)\s*·\s*Очки:\s*([^\s·]+)\s*·\s*Серия:\s*([^\s·]+)\s*·\s*Бои:\s*(\S+)/);
-              if (!m) return;
-              board = { place: m[1], points: m[2], series: m[3], fights: m[4], tickets: '' };
+              if (m) {
+                  board.player = { 
+                      place: m[1], 
+                      points: actualPoints || m[2], 
+                      series: m[3], 
+                      fights: m[4] 
+                  };
+              }
           });
+
+          // Clan progress: .arena-clan-progress
+          document.querySelectorAll('.arena-clan-progress').forEach(el => {
+              const strongText = (el.querySelector('strong')?.innerText || '').trim();
+              const divText = (el.querySelector('div')?.innerText || '').trim();
+              // Clan place: "My Way · 5-е место"
+              const placeMatch = strongText.match(/(\d+)[-–]?е?\s*место/i);
+              // Clan points: "46 490 очков"
+              const pointsMatch = divText.match(/([\d\s]+)\s*очков/i);
+              if (placeMatch || pointsMatch) {
+                  board.clan = { 
+                      place: placeMatch ? placeMatch[1] : '',
+                      points: pointsMatch ? pointsMatch[1].replace(/\s+/g, '') : ''
+                  };
+              }
+              // Clan name from strong text before "·"
+              const clanNameMatch = strongText.match(/^([^·]+)\s*·/);
+              if (clanNameMatch) board.clanName = clanNameMatch[1].trim();
+          });
+
+          // Player name, clan name, clan icon from .curves.clear .user
+          document.querySelectorAll('.curves.clear .user, .curves .user, h3.curves .user').forEach(el => {
+              const clanLink = el.querySelector('a[href*="/clan/"]');
+              const playerLink = el.querySelector('a[href*="/player/"]');
+              const clanIconImg = el.querySelector('img.clan-icon, img[src*="/clan/"][src*="_ico"]');
+              
+              if (playerLink) board.playerName = playerLink.textContent.trim();
+              if (clanLink) board.clanName = clanLink.getAttribute('title') || clanLink.textContent.trim();
+              if (clanIconImg) board.clanIcon = clanIconImg.src;
+          });
+
+          // Player avatar from .avatar-wrapper img.avatar (correct source per spec)
+          const avatarImg = document.querySelector('.avatar-wrapper img.avatar');
+          if (avatarImg && avatarImg.src) {
+              board.playerIcon = avatarImg.src;
+          }
+
+          // Tickets
           document.querySelectorAll('.fight-ticket').forEach(el => {
               const m = ((el.innerText || '').replace(/\s+/g, ' ').trim()).match(/(\d+)\s*билет/);
-              if (m && board) board.tickets = m[1];
-              else if (m && !board) board = { place: '', points: '', series: '', fights: '', tickets: m[1] };
+              if (m) board.tickets = m[1];
           });
-          if (board) saveArenaBoard(board);
+
+          // Persist clan/player info in sessionStorage for cross-page navigation
+          try {
+              const persistKey = 'MYWAY_ARENA_PROFILE_V1';
+              const existing = JSON.parse(sessionStorage.getItem(persistKey) || 'null') || {};
+              const merged = {
+                  ...existing,
+                  playerName: board.playerName || existing.playerName,
+                  clanName: board.clanName || existing.clanName,
+                  clanIcon: board.clanIcon || existing.clanIcon,
+                  playerIcon: board.playerIcon || existing.playerIcon,
+                  updatedAt: Date.now()
+              };
+              sessionStorage.setItem(persistKey, JSON.stringify(merged));
+              board = { ...merged, ...board };
+          } catch (e) { }
+
+          if (board.clan.place || board.player.place || board.tickets || board.playerName || board.clanName) saveArenaBoard(board);
           return board;
       }
       async function arenaBoard() {
@@ -25593,12 +25757,14 @@ body.mw-helper-tip-on .simple-tooltip {
               damageTotal: { 1: 0, 2: 0, 3: 0, 4: 0 },
               consecutiveBlocked: { 1: 0, 2: 0, 3: 0, 4: 0 },
               defenseProbability: { 1: 0, 2: 0, 3: 0, 4: 0 },
-              lastAttackZone: 0
+              lastAttackZone: 0,
+              opponentRecentBlocks: []
           };
           try { s = Object.assign(s, JSON.parse(sessionStorage.getItem(LS_LIVE) || '{}')); } catch (e) { }
           const id = fightId();
           const saved = loadPicked();
           if (s.id !== id) {
+              aLog('liveState: новый бой id=' + id + ' (старое=' + s.id + ')');
               s = {
                   id: id,
                   attacks: [],
@@ -25619,7 +25785,8 @@ body.mw-helper-tip-on .simple-tooltip {
                   damageTotal: { 1: 0, 2: 0, 3: 0, 4: 0 },
                   consecutiveBlocked: { 1: 0, 2: 0, 3: 0, 4: 0 },
                   defenseProbability: { 1: 0, 2: 0, 3: 0, 4: 0 },
-                  lastAttackZone: 0
+                  lastAttackZone: 0,
+                  opponentRecentBlocks: []
               };
           }
           if (!s.buffs || !s.buffs.length) s.buffs = saved.buffs;
@@ -25637,6 +25804,8 @@ body.mw-helper-tip-on .simple-tooltip {
           if (!s.consecutiveBlocked) s.consecutiveBlocked = { 1: 0, 2: 0, 3: 0, 4: 0 };
           if (!s.defenseProbability) s.defenseProbability = { 1: 0, 2: 0, 3: 0, 4: 0 };
           if (typeof s.lastAttackZone !== 'number') s.lastAttackZone = 0;
+          if (!s.opponentRecentBlocks) s.opponentRecentBlocks = [];
+          aLog('liveState: id=' + s.id + ', plan=' + s.plan + ', buffs=' + (s.buffs ? s.buffs.join(',') : 'нет') + ', turn=' + s.turnNumber);
           return s;
       }
       function saveLive(s) { try { sessionStorage.setItem(LS_LIVE, JSON.stringify(s)); } catch (e) { } }
@@ -25741,6 +25910,9 @@ body.mw-helper-tip-on .simple-tooltip {
               } else if (scanned.ourAttackOutcome === 'block') {
                   live.attackBlocked[z] = (Number(live.attackBlocked[z]) || 0) + 1;
                   live.consecutiveBlocked[z] = (Number(live.consecutiveBlocked[z]) || 0) + 1;
+                  // Трек последних зон, где противник блокировал наши атаки
+                  live.opponentRecentBlocks.unshift(z);
+                  if (live.opponentRecentBlocks.length > 5) live.opponentRecentBlocks.pop();
               } else if (scanned.ourAttackOutcome === 'miss') {
                   live.attackMissed[z] = (Number(live.attackMissed[z]) || 0) + 1;
                   live.consecutiveBlocked[z] = 0;
@@ -25810,14 +25982,13 @@ body.mw-helper-tip-on .simple-tooltip {
           return null;
       }
 
-      function pickDefenseZonesPlain(live) {
+      function pickDefenseZonesPlain(live, lastDefend) {
           const opp = live.opp || {};
           const recent = live.oppRecentAttacks || [];
           const pattern = detectOpponentPattern(recent);
-          const ourLastAttacks = (live.attacks || []).slice(-3);
           const scores = { 1: 0, 2: 0, 3: 0, 4: 0 };
 
-          // База: статистика атак оппонента по зонам
+          // База: статистика атак оппонента по зонам (куда он бьёт нас)
           [1, 2, 3, 4].forEach(id => {
               scores[id] = (opp[id] || 0) * 0.35;
           });
@@ -25829,14 +26000,7 @@ body.mw-helper-tip-on .simple-tooltip {
               scores[zone] = (scores[zone] || 0) + weight;
           });
 
-          // Если мы атаковали одну зону несколько раз подряд — оппонент скорее всего будет её блокировать
-          ourLastAttacks.forEach((zone, idx) => {
-              if (!zone) return;
-              const recency = ourLastAttacks.length - idx;
-              scores[zone] = (scores[zone] || 0) + (0.30 * recency);
-          });
-
-          // Паттерны оппонента
+          // Паттерны атак оппонента
           if (pattern) {
               if (pattern.type === 'repeat') {
                   scores[pattern.zone] = (scores[pattern.zone] || 0) + 1.8 * pattern.confidence;
@@ -25847,6 +26011,12 @@ body.mw-helper-tip-on .simple-tooltip {
               } else if (pattern.type === 'cycle') {
                   scores[pattern.next] = (scores[pattern.next] || 0) + 1.3 * pattern.confidence;
               }
+          }
+
+          // Анти-липкость защиты: штраф за повтор тех же зон защиты подряд
+          if (lastDefend && lastDefend.length === 2) {
+              scores[lastDefend[0]] = (scores[lastDefend[0]] || 0) - 1.5;
+              scores[lastDefend[1]] = (scores[lastDefend[1]] || 0) - 1.5;
           }
 
           const ranked = ZONES.slice().sort((a, b) => (scores[b.id] || 0) - (scores[a.id] || 0) || a.id - b.id);
@@ -25928,6 +26098,7 @@ body.mw-helper-tip-on .simple-tooltip {
           const oppBlocks = live.oppBlockCounts || { 1: 0, 2: 0, 3: 0, 4: 0 };
           const attacks = live.attacks || [];
           const outcomes = live.outcomes || [];
+          const opponentRecentBlocks = live.opponentRecentBlocks || [];
 
           const scores = {};
           const details = {};
@@ -25951,45 +26122,64 @@ body.mw-helper-tip-on .simple-tooltip {
                   const blockRate = blocked / count;
                   const missRate = missed / count;
                   const effRate = (success - blocked) / count; // чистая эффективность
-                  score += effRate * 2.0; // высокая важность чистой эффективности
+                  score += effRate * 2.5; // высокая важность чистой эффективности
               }
 
               // Вероятность защиты противника — отдельный показатель, не урон.
               // Чем выше вероятность защиты, тем ниже оценка.
               score -= defProb * 1.5;
 
-              // Штраф за последовательные блокировки в зоне — не исключаем, но сильно снижаем
+              // Штраф за последовательные блокировки в зоне
               if (consecBlocked >= 2) {
                   score -= (consecBlocked - 1) * 1.5;
               } else if (consecBlocked === 1) {
-                  score -= 0.8;
+                  score -= 1.0;
               }
 
-              // Штраф за слишком частые атаки в одну зону (предсказуемость)
-              if (count >= 3) {
-                  score -= Math.min(count - 2, 5) * 0.6;
+              // Штраф за слишком частые атаки в одну зону (предсказуемость) — с 2-й атаки
+              if (count >= 2) {
+                  score -= (count - 1) * 1.0;
               }
 
               // Бонус за зону с низкой броней противника (если данные есть)
+              // На первом ходу (нет истории атак) это основной сигнал — усилен
               if (armor && armor[id] != null && !isNaN(armor[id])) {
                   const armorPct = Number(armor[id]);
-                  score += (100 - armorPct) / 200; // от 0 до 0.5
+                  const armorBonus = count === 0 ? (100 - armorPct) / 100 : (100 - armorPct) / 200;
+                  score += armorBonus; // от 0 до 1.0 на первых ходах, от 0 до 0.5 позже
+              }
+
+              // Первый ход боя: существенный бонус на самую слабую зону брони соперника
+              const totalAttacks = Object.values(attackCount).reduce((a, b) => a + b, 0);
+              if (totalAttacks === 0 && armor && armor[id] != null && !isNaN(armor[id])) {
+                  const weakestZone = Object.keys(armor).reduce((a, b) => armor[a] < armor[b] ? a : b);
+                  if (Number(weakestZone) === id) {
+                      score += 3.0; // доминирующий бонус на первый удар
+                  }
               }
 
               // Штраф за повтор последней атакованной зоны (ротация зон)
               if (id === lastAttackZone) {
-                  score -= 1.2;
+                  score -= 3.0;
               }
 
               // Бонус за зону, которую не атаковали последними — ротация
               const last3 = attacks.slice(-3);
               if (!last3.includes(id)) {
-                  score += 0.4;
+                  score += 1.0;
+              }
+
+              // Жёсткий штраф за зоны, где противник недавно блокировал наши атаки
+              if (opponentRecentBlocks.includes(id)) {
+                  const recencyIdx = opponentRecentBlocks.indexOf(id);
+                  // Чем недавнее блокирование, тем выше штраф: 1-е = -4.0, 2-е = -3.0, 3-е = -2.0, 4-е = -1.0, 5-е = -0.5
+                  const recencyPenalty = [4.0, 3.0, 2.0, 1.0, 0.5][recencyIdx] || 0;
+                  score -= recencyPenalty;
               }
 
               // Учитываем общую статистику блоков противника в зоне
               if (oppBlock > 0) {
-                  score -= Math.min(oppBlock, 4) * 0.15;
+                  score -= Math.min(oppBlock, 4) * 0.3;
               }
 
               scores[id] = Math.max(score, 0);
@@ -26013,6 +26203,7 @@ body.mw-helper-tip-on .simple-tooltip {
           const last = (live.attacks && live.attacks.length) ? live.attacks[live.attacks.length - 1] : 0;
           const result = arenaTacticScore(live, armor, last);
           const { scores, details } = result;
+          const attackCount = live.attackCount || { 1: 0, 2: 0, 3: 0, 4: 0 };
 
           // Диагностика: оценки всех зон
           const zoneLines = [1, 2, 3, 4].map(id => {
@@ -26021,20 +26212,31 @@ body.mw-helper-tip-on .simple-tooltip {
           });
           aLog('Атака: оценки зон — ' + zoneLines.join(' | '));
 
-          // Выбираем зону с наивысшей оценкой, с небольшой случайной поправкой между близкими оценками
-          const sorted = [1, 2, 3, 4].slice().sort((a, b) => scores[b] - scores[a]);
-          const best = sorted[0];
-          const bestScore = scores[best];
+          // Добавляем шум к оценкам для непредсказуемости — больше на ранних ходах
+          const totalAttacks = Object.values(attackCount).reduce((a, b) => a + b, 0);
+          const earlyTurn = totalAttacks < 3;
+          const noiseAmplitude = earlyTurn ? 0.6 : 0.25; // ±0.6 на первых 3 ходах, ±0.25 позже
+          const closeThreshold = earlyTurn ? 0.6 : 0.35; // шире окно случайного выбора на старте
 
-          // Если несколько зон имеют близкие оценки (разница < 0.15), добавляем лёгкую случайность
-          const close = sorted.filter(id => Math.abs(scores[id] - bestScore) < 0.15);
+          const noisyScores = { ...scores };
+          [1, 2, 3, 4].forEach(id => {
+              noisyScores[id] = scores[id] + (Math.random() - 0.5) * noiseAmplitude;
+          });
+
+          // Выбираем зону с наивысшей оценкой (с шумом), с случайной поправкой между близкими оценками
+          const sorted = [1, 2, 3, 4].slice().sort((a, b) => noisyScores[b] - noisyScores[a]);
+          const best = sorted[0];
+          const bestScore = noisyScores[best];
+
+          // Если несколько зон имеют близкие оценки, добавляем случайность
+          const close = sorted.filter(id => Math.abs(noisyScores[id] - bestScore) < closeThreshold);
           let chosen = best;
           if (close.length > 1) {
               const r = Math.floor(Math.random() * close.length);
               chosen = close[r];
               aLog('Атака: несколько близких оценок, случайный выбор среди: ' + close.map(id => details[id].zone).join(', ') + ' → выбрано ' + details[chosen].zone);
           } else {
-              aLog('Атака: выбрана зона ' + details[chosen].zone + ' (оценка ' + bestScore + ', причина: наивысшая оценка)')
+              aLog('Атака: выбрана зона ' + details[chosen].zone + ' (оценка ' + bestScore.toFixed(3) + ', причина: наивысшая оценка' + (earlyTurn ? ' · ранний ход, высокий шум' : '') + ')')
           }
 
           // Логика выбора для отладки
@@ -26073,7 +26275,7 @@ body.mw-helper-tip-on .simple-tooltip {
           let atk;
           const isAdaptive = (style === 'plain' || style === 'chameleon');
           if (isAdaptive) {
-              def = pickDefenseZonesPlain(live);
+              def = pickDefenseZonesPlain(live, A.lastDefendZones);
               atk = arenaTacticPick(live, armor);
           } else if (knockout) {
               const ranked = ZONES.slice().sort((a, b) => (opp[b.id] || 0) - (opp[a.id] || 0) || a.id - b.id);
@@ -26096,6 +26298,8 @@ body.mw-helper-tip-on .simple-tooltip {
               def = (opp[ranked[0].id] || 0) > 0 ? [ranked[0].id, ranked[1].id] : [2, 3];
               atk = bareAttack(last, blocked, armor, live.attacks || [], live);
           }
+          // Сохраняем зоны защиты для анти-липкости в следующем ходу
+          A.lastDefendZones = def;
           return { atk: atk, def: def, style: style };
       }
 
@@ -26139,25 +26343,411 @@ body.mw-helper-tip-on .simple-tooltip {
           if (when) return nextJoinPhrase(when);
           return 'Жду расписание Арены.';
       }
+      async function requestArenaStatus() {
+          const res = await fetch('/alley/arena-status/?queued=0', { credentials: 'same-origin', cache: 'no-store' });
+          if (!res || !res.ok) throw new Error('HTTP ' + (res && res.status ? res.status : 'unknown'));
+          const data = await res.json();
+          if (!data || typeof data !== 'object' || !data.schedule || typeof data.schedule !== 'object') {
+              throw new Error('invalid arena status');
+          }
+          A.server = data;
+          A.lastStatusAt = Date.now();
+          A.windowLine = serverWindowLine(data);
+          if (Number(data.schedule.refreshAt) > 0) A.nextRegistrationAt = Number(data.schedule.refreshAt) * 1000;
+          return data;
+      }
+
       async function fetchArenaStatus(force) {
           if (!force && A.statusPromise) return A.statusPromise;
           if (!force && A.server && Date.now() - A.lastStatusAt < 2000) return A.server;
-          const run = (async () => {
-              const res = await fetch('/alley/arena-status/?queued=0', { credentials: 'same-origin', cache: 'no-store' });
-              const data = await res.json();
-              if (!data || !data.schedule) return A.server;
-              A.server = data;
-              A.lastStatusAt = Date.now();
-              A.windowLine = serverWindowLine(data);
-              return data;
-          })();
+          const run = requestArenaStatus();
           if (!force) A.statusPromise = run;
           try {
               return await run;
-          } catch (e) {
-              return A.server;
           } finally {
               if (A.statusPromise === run) A.statusPromise = null;
+          }
+      }
+
+
+      // Фоновое получение статистики Арены (место, очки, бои, победы, билеты)
+      // Работает на любой игровой странице, не требует нахождения на /alley/
+      async function fetchArenaStatistics() {
+          if (A.statsInFlight) return A.lastStatsData;
+          const now = Date.now();
+          if (!A.forceStatsUpdate && A.lastStatsData && now < A.statsNextUpdateAt) {
+              return A.lastStatsData;
+          }
+          A.statsInFlight = true;
+          A.forceStatsUpdate = false;
+          try {
+              // Получаем статус Арены через API (работает с любой страницы)
+              const statusRes = await fetch('/alley/arena-status/?queued=0', { credentials: 'same-origin', cache: 'no-store' });
+              if (!statusRes || !statusRes.ok) throw new Error('HTTP ' + (statusRes && statusRes.status ? statusRes.status : 'unknown'));
+              const statusData = await statusRes.json();
+              aLog('Статистика API ответ: ' + JSON.stringify(statusData).slice(0, 500));
+
+              // Получаем доску Арены через фоновый запрос HTML /alley/
+              let boardData = null;
+              try {
+                  const boardRes = await fetch('/alley/', { credentials: 'same-origin', cache: 'no-store' });
+                  if (boardRes && boardRes.ok) {
+                      const html = await boardRes.text();
+                      boardData = boardFromHtml(html);
+                      aLog('Доска HTML получена, player=' + JSON.stringify(boardData?.player) + ', clan=' + JSON.stringify(boardData?.clan));
+                  }
+              } catch (e) {
+                  // Игнорируем ошибки получения доски, используем данные из API
+              }
+
+              // Также пробуем получить данные из текущей страницы, если мы на /alley/
+              let currentPageBoard = null;
+              if (location.pathname.startsWith('/alley')) {
+                  currentPageBoard = readArenaBoard();
+                  aLog('Текущая страница /alley/, board=' + JSON.stringify({player: currentPageBoard?.player, clan: currentPageBoard?.clan}));
+              }
+
+              // Формируем объединенные данные статистики
+              // Приоритет: API > boardData (HTML /alley/) > currentPageBoard (DOM текущей страницы) > apObj (Alpine данные)
+              const obj = apObj();
+              const getPlayer = (key) => statusData[key] || (boardData && boardData.player && boardData.player[key]) || (currentPageBoard && currentPageBoard.player && currentPageBoard.player[key]) || (obj && obj[key] != null ? obj[key] : null);
+              const getClan = (key) => statusData[key] || (boardData && boardData.clan && boardData.clan[key]) || (currentPageBoard && currentPageBoard.clan && currentPageBoard.clan[key]) || null;
+
+              const stats = {
+                  playerPlace: getPlayer('ratingPlace') || getPlayer('place') || (obj && (obj.playerRatingPlace || obj.ratingPlace) != null ? (obj.playerRatingPlace || obj.ratingPlace) : null),
+                  playerPoints: getPlayer('ratingPoints') || getPlayer('points') || (obj && (obj.playerRatingPoints || obj.ratingPoints || obj.points) != null ? (obj.playerRatingPoints || obj.ratingPoints || obj.points) : null),
+                  playerSeries: getPlayer('series') || null,
+                  playerFights: getPlayer('fights') || null,
+                  clanPlace: getClan('clanRatingPlace') || getClan('place') || null,
+                  clanPoints: getClan('clanRatingPoints') || getClan('points') || null,
+                  tickets: typeof statusData.tickets === 'number' ? statusData.tickets : (boardData && boardData.tickets ? Number(boardData.tickets) : (currentPageBoard && currentPageBoard.tickets ? Number(currentPageBoard.tickets) : (obj && typeof obj.playerTicketsAmount === 'number' ? obj.playerTicketsAmount : null))),
+                  fights: typeof statusData.fights === 'number' ? statusData.fights : (boardData && boardData.player && boardData.player.fights ? Number(boardData.player.fights) : (currentPageBoard && currentPageBoard.player && currentPageBoard.player.fights ? Number(currentPageBoard.player.fights) : null)),
+                  wins: typeof statusData.wins === 'number' ? statusData.wins : null,
+                  updatedAt: Date.now()
+              };
+              aLog('Статистика итог: playerPlace=' + stats.playerPlace + ', playerPoints=' + stats.playerPoints + ', clanPlace=' + stats.clanPlace + ', clanPoints=' + stats.clanPoints + ', fights=' + stats.fights + ', wins=' + stats.wins + ', tickets=' + stats.tickets);
+
+              A.lastStatsData = stats;
+              A.lastStatsAt = Date.now();
+              A.statsFailures = 0;
+              // Следующее обновление через 30 секунд в обычном режиме, чаще перед окном записи
+              const refreshAt = Number(statusData.schedule && statusData.schedule.refreshAt);
+              if (Number.isFinite(refreshAt) && refreshAt > 0) {
+                  const until = refreshAt * 1000 - now;
+                  if (until > 60000) A.statsNextUpdateAt = now + 30000;
+                  else if (until > 30000) A.statsNextUpdateAt = now + 10000;
+                  else A.statsNextUpdateAt = now + 5000;
+              } else {
+                  A.statsNextUpdateAt = now + 30000;
+              }
+              return stats;
+          } catch (e) {
+              A.statsFailures++;
+              const message = String((e && e.message) || e);
+              const authError = /HTTP\s+(401|403)\b/i.test(message);
+              const delay = authError
+                  ? 60000
+                  : Math.min(60000, 5000 * Math.pow(2, Math.min(A.statsFailures - 1, 4)));
+              A.statsNextUpdateAt = now + delay;
+              if (now - A.statsLastLogAt > 30000) {
+                  aLog('Фоновое получение статистики Арены недоступно (' + message + '), повтор через ' + Math.round(delay / 1000) + ' с');
+                  A.statsLastLogAt = now;
+              }
+              return A.lastStatsData;
+          } finally {
+              A.statsInFlight = false;
+          }
+      }
+
+      // Принудительное обновление статистики (например, при открытии панели)
+      function forceArenaStatisticsUpdate() {
+          A.forceStatsUpdate = true;
+          A.statsNextUpdateAt = 0;
+      }
+
+      // Единая структура данных для отображения в панели Арены
+      const arenaDisplayData = {
+          playerName: null,
+          playerAvatar: null,
+          playerPlace: null,
+          playerPoints: null,
+          playerFights: null,
+          playerWins: null,
+          playerTickets: null,
+          nextFightAt: null,
+          clanId: null,
+          clanName: null,
+          clanIcon: null,
+          clanPlace: null,
+          clanPoints: null,
+          updatedAt: null
+      };
+
+      // Обновление единой структуры данных и рендеринг в панель
+      function updateArenaDisplay(board, serverData) {
+          const obj = apObj();
+          const now = Date.now();
+
+          // Загружаем сохранённый профиль из sessionStorage (источник при навигации между страницами)
+          let persisted = null;
+          try { persisted = JSON.parse(sessionStorage.getItem('MYWAY_ARENA_PROFILE_V1') || 'null'); } catch (e) { }
+
+          // Получаем информацию о персонаже и клане из существующих систем скрипта
+          const stateScanner = MoswarLib && MoswarLib.StateScanner ? MoswarLib.StateScanner.state : null;
+          const scannerNickname = stateScanner && stateScanner.nickname;
+          const scannerClanId = stateScanner && stateScanner.clanId;
+          const scannerClanName = stateScanner && stateScanner.clanName;
+
+          const authNickname = (typeof authState !== 'undefined' && authState) ? authState.playerName : null;
+          const authClanName = (typeof authState !== 'undefined' && authState) ? authState.clanName : null;
+
+          // --- Player name: не перезаписывать сохранённое значение пустым при навигации ---
+          arenaDisplayData.playerName = board.playerName || (persisted && persisted.playerName) || scannerNickname || authNickname || (obj && (obj.playerName || obj.nickname)) || '—';
+
+          // --- Player avatar: источник .avatar-wrapper img.avatar, сохраняется с привязкой к персонажу ---
+          let playerAvatarUrl = null;
+          const playerIdKey = (obj && (obj.playerId || obj.id)) || (typeof authState !== 'undefined' && authState && authState.playerId) || null;
+          const persistKey = 'MYWAY_ARENA_PROFILE_V1';
+          const savedAvatarByChar = (persisted && persisted.avatars && persisted.avatars[playerIdKey]) || null;
+
+          // 1. Сначала пробуем сохранившийся аватар для этого персонажа
+          if (savedAvatarByChar) {
+              playerAvatarUrl = savedAvatarByChar;
+          } else if (board.playerIcon) {
+              playerAvatarUrl = board.playerIcon;
+          } else {
+              // 2. Ищем только по правильному селектору .avatar-wrapper img.avatar
+              const avatarImg = document.querySelector('.avatar-wrapper img.avatar');
+              if (avatarImg && avatarImg.src) {
+                  playerAvatarUrl = avatarImg.src;
+              }
+          }
+
+          // 3. Сохраняем найденный аватар в sessionStorage с привязкой к персонажу
+          if (playerAvatarUrl && playerIdKey) {
+              try {
+                  const existing = JSON.parse(sessionStorage.getItem(persistKey) || '{}');
+                  if (!existing.avatars) existing.avatars = {};
+                  existing.avatars[playerIdKey] = playerAvatarUrl;
+                  existing.playerIcon = playerAvatarUrl;
+                  existing.updatedAt = Date.now();
+                  sessionStorage.setItem(persistKey, JSON.stringify(existing));
+              } catch (e) { }
+          } else if (playerAvatarUrl && !playerIdKey) {
+              try {
+                  const existing = JSON.parse(sessionStorage.getItem(persistKey) || '{}');
+                  existing.playerIcon = playerAvatarUrl;
+                  existing.updatedAt = Date.now();
+                  sessionStorage.setItem(persistKey, JSON.stringify(existing));
+              } catch (e) { }
+          }
+
+          if (!playerAvatarUrl) playerAvatarUrl = '/@/images/pers/pers_birthday/man1.png';
+          arenaDisplayData.playerAvatar = playerAvatarUrl;
+
+          // --- Clan name: не перезаписывать сохранённое пустым ---
+          arenaDisplayData.clanName = board.clanName || (persisted && persisted.clanName) || scannerClanName || authClanName || (obj && obj.clanName) || '—';
+
+          // --- Clan icon: приоритет board > persisted > по clanId > дефолт ---
+          let clanAvatarUrl = board.clanIcon || (persisted && persisted.clanIcon);
+          const clanId = scannerClanId || (obj && obj.clanId);
+          if (!clanAvatarUrl && clanId) {
+              clanAvatarUrl = `/@/images/clans/${clanId}.png`;
+          }
+          if (!clanAvatarUrl) clanAvatarUrl = '/@/images/clans/0.png';
+          arenaDisplayData.clanIcon = clanAvatarUrl;
+          arenaDisplayData.clanId = clanId;
+
+          // --- Statistics: приоритет при обновлении после боя > текущие значения > сохранённые ---
+          // НЕ перезаписывать сохранённые статистические данные пустыми при навигации между страницами
+          const stats = A.lastStatsData;
+          const hasStats = stats && stats.updatedAt;
+
+          // Helper: получить значение — не уничтожать существующее, если нового нет
+          const getStatPlayer = (key, boardKey, legacyKey) => {
+              if (hasStats && stats[key] != null) return stats[key];           // после боя
+              if (obj && obj[key] != null) return obj[key];                    // Alpine
+              if (board && board[boardKey] && board[boardKey][key] != null) return Number(board[boardKey][key]); // DOM
+              if (legacyKey != null && A[legacyKey] != null) return A[legacyKey]; // legacy
+              // Fallback: сохранённое значение из профиля
+              if (persisted && persisted[key] != null) return persisted[key];
+              return null;
+          };
+          const getStatClan = (key, boardKey, legacyKey) => {
+              if (hasStats && stats[key] != null) return stats[key];           // после боя
+              if (board && board.clan && board.clan[key] != null) return Number(board.clan[key]); // DOM
+              if (legacyKey != null && A[legacyKey] != null) return A[legacyKey]; // legacy
+              // Fallback: сохранённое значение из профиля
+              if (persisted && persisted[key] != null) return persisted[key];
+              return null;
+          };
+
+          // Clan place and points
+          arenaDisplayData.clanPlace = getStatClan('clanPlace', 'clan', 'lastClanPlace');
+          arenaDisplayData.clanPoints = getStatClan('clanPoints', 'clan', 'lastClanPoints');
+
+          // Player place and points
+          arenaDisplayData.playerPlace = getStatPlayer('playerPlace', 'player', 'lastPlayerPlace');
+          arenaDisplayData.playerPoints = getStatPlayer('playerPoints', 'player', 'lastPlayerPoints');
+
+          // Player fights, wins, tickets
+          arenaDisplayData.playerFights = (hasStats && stats.fights != null) ? stats.fights
+              : (board.player && board.player.fights ? Number(board.player.fights)
+              : (persisted && persisted.playerFights != null ? persisted.playerFights : null));
+          arenaDisplayData.playerWins = (hasStats && stats.wins != null) ? stats.wins
+              : (board.player && board.player.wins ? Number(board.player.wins)
+              : (persisted && persisted.playerWins != null ? persisted.playerWins : null));
+          arenaDisplayData.playerTickets = (hasStats && stats.tickets != null) ? stats.tickets
+              : (board.tickets ? Number(board.tickets)
+              : (obj && typeof obj.playerTicketsAmount === 'number' ? obj.playerTicketsAmount
+              : (persisted && persisted.playerTickets != null ? persisted.playerTickets : null)));
+
+          // Next fight time from server schedule (только при наличии актуальных данных сервера)
+          const sch = serverData && serverData.schedule;
+          let nextFight = null;
+          if (sch) {
+              if (sch.fightStartTime) nextFight = sch.fightStartTime;
+              else if (typeof sch.fightStartsAt === 'number') nextFight = clockOf(sch.fightStartsAt);
+              else if (sch.nextJoinLabel) nextFight = sch.nextJoinLabel;
+              else if (sch.refreshAt) nextFight = clockOf(sch.refreshAt);
+          }
+          arenaDisplayData.nextFightAt = nextFight;
+
+          arenaDisplayData.updatedAt = now;
+
+          // Сохраняем профиль атомарно: отсутствующие поля не уничтожают ранее полученные значения
+          try {
+              const existing = JSON.parse(sessionStorage.getItem(persistKey) || '{}');
+              const profileData = {
+                  playerName: arenaDisplayData.playerName || existing.playerName,
+                  playerIcon: arenaDisplayData.playerAvatar || existing.playerIcon,
+                  clanName: arenaDisplayData.clanName || existing.clanName,
+                  clanIcon: arenaDisplayData.clanIcon || existing.clanIcon,
+                  clanId: arenaDisplayData.clanId || existing.clanId,
+                  // Статистика — сохраняем только если есть актуальные значения
+                  playerPlace: arenaDisplayData.playerPlace != null ? arenaDisplayData.playerPlace : existing.playerPlace,
+                  playerPoints: arenaDisplayData.playerPoints != null ? arenaDisplayData.playerPoints : existing.playerPoints,
+                  playerFights: arenaDisplayData.playerFights != null ? arenaDisplayData.playerFights : existing.playerFights,
+                  playerWins: arenaDisplayData.playerWins != null ? arenaDisplayData.playerWins : existing.playerWins,
+                  playerTickets: arenaDisplayData.playerTickets != null ? arenaDisplayData.playerTickets : existing.playerTickets,
+                  clanPlace: arenaDisplayData.clanPlace != null ? arenaDisplayData.clanPlace : existing.clanPlace,
+                  clanPoints: arenaDisplayData.clanPoints != null ? arenaDisplayData.clanPoints : existing.clanPoints,
+                  updatedAt: now,
+                  avatars: existing.avatars || {}
+              };
+              sessionStorage.setItem(persistKey, JSON.stringify(profileData));
+          } catch (e) { }
+
+          // Render to panel
+          renderArenaDisplay();
+      }
+
+      // Рендеринг данных в панель
+      function renderArenaDisplay() {
+          const playerAvatar = $('#arena-player-avatar');
+          const playerName = $('#arena-player-name');
+          const clanAvatar = $('#arena-clan-avatar');
+          const clanName = $('#arena-clan-name');
+          const clanPlace = $('#arena-clan-place');
+          const clanPoints = $('#arena-clan-points');
+          const playerPlace = $('#arena-player-place');
+          const playerPoints = $('#arena-player-points');
+          const playerFights = $('#arena-player-fights');
+          const playerWins = $('#arena-player-wins');
+          const playerTickets = $('#arena-player-tickets');
+          const nextFight = $('#arena-next-fight');
+
+          if (playerAvatar) playerAvatar.src = arenaDisplayData.playerAvatar || '/@/images/pers/pers_birthday/man1.png';
+          if (playerName) playerName.textContent = arenaDisplayData.playerName || '—';
+          if (clanAvatar) {
+              clanAvatar.src = arenaDisplayData.clanIcon || '/@/images/clans/0.png';
+              clanAvatar.style.display = arenaDisplayData.clanIcon ? '' : 'none';
+          }
+          if (clanName) clanName.textContent = arenaDisplayData.clanName || '—';
+          if (clanPlace) clanPlace.textContent = arenaDisplayData.clanPlace != null ? String(arenaDisplayData.clanPlace) : '—';
+          if (clanPoints) clanPoints.textContent = arenaDisplayData.clanPoints != null ? String(arenaDisplayData.clanPoints) : '—';
+          if (playerPlace) playerPlace.textContent = arenaDisplayData.playerPlace != null ? String(arenaDisplayData.playerPlace) : '—';
+          if (playerPoints) playerPoints.textContent = arenaDisplayData.playerPoints != null ? String(arenaDisplayData.playerPoints) : '—';
+          if (playerFights) playerFights.textContent = arenaDisplayData.playerFights != null ? String(arenaDisplayData.playerFights) : '—';
+          if (playerWins) playerWins.textContent = arenaDisplayData.playerWins != null ? String(arenaDisplayData.playerWins) : '—';
+          if (playerTickets) playerTickets.textContent = arenaDisplayData.playerTickets != null ? String(arenaDisplayData.playerTickets) : '—';
+          if (nextFight) nextFight.textContent = arenaDisplayData.nextFightAt || '—';
+      }
+
+      // Актуальный статус без отката на устаревший A.server. Используется фоновым
+      // опросом и при подтверждении регистрации: временная ошибка не должна
+      // выглядеть как «окно открыто» по старым данным.
+      async function fetchArenaStatusLive(force) {
+          if (!force && A.statusPromise) return A.statusPromise;
+          const run = requestArenaStatus();
+          if (!force) A.statusPromise = run;
+          try {
+              return await run;
+          } finally {
+              if (A.statusPromise === run) A.statusPromise = null;
+          }
+      }
+
+      function isRegistrationAvailable(data) {
+          if (!data || typeof data !== 'object') return false;
+          const sch = data.schedule;
+          if (!sch || typeof sch !== 'object') return false;
+          if (sch.open !== true) return false;
+          if (sch.enabled === false) return false;
+          if (data.queued === true) return false;
+          if (data.fightUrl) return false;
+          const refreshAt = Number(sch.refreshAt);
+          const hasTime = Number.isFinite(refreshAt) && refreshAt > 0;
+          const hasLabel = typeof sch.nextJoinLabel === 'string' && sch.nextJoinLabel.trim().length > 0;
+          return hasTime || hasLabel;
+      }
+
+      function arenaBackgroundDelay(data, now) {
+          const refreshAt = Number(data && data.schedule && data.schedule.refreshAt);
+          if (Number.isFinite(refreshAt) && refreshAt > 0) {
+              const until = refreshAt * 1000 - now;
+              if (until > 60000) return 15000;
+              if (until > 30000) return 5000;
+              return 2000;
+          }
+          return 5000;
+      }
+
+      async function arenaBackgroundTick() {
+          if (A.phase !== 'waiting_registration' || !isLive() || A.backgroundInFlight) return false;
+          const board = readArenaBoard();
+          updateArenaDisplay(board, A.server);
+          if (A.joinLock || A.phase === 'registering') return false;
+          const now = Date.now();
+          if (now < A.backgroundNextAllowedAt) return false;
+          A.backgroundInFlight = true;
+          try {
+              const data = await fetchArenaStatusLive(false);
+              if (A.phase !== 'waiting_registration' || !isLive()) return false;
+              A.backgroundFailures = 0;
+              if (isRegistrationAvailable(data)) {
+                  A.registrationSource = 'background';
+                  A.registrationDetectedAt = Date.now();
+                  setPhase('registration_available', 'фоновый опрос: запись открыта');
+                  return true;
+              }
+              A.backgroundNextAllowedAt = Date.now() + arenaBackgroundDelay(data, Date.now());
+              return false;
+          } catch (e) {
+              A.backgroundFailures++;
+              const message = String((e && e.message) || e);
+              const authError = /HTTP\s+(401|403)\b/i.test(message);
+              const delay = authError
+                  ? 60000
+                  : Math.min(60000, 5000 * Math.pow(2, Math.min(A.backgroundFailures - 1, 4)));
+              A.backgroundNextAllowedAt = Date.now() + delay;
+              if (Date.now() - A.backgroundLastLogAt > 30000) {
+                  aLog('Фоновый опрос Арены недоступен (' + message + '), повтор через ' + Math.round(delay / 1000) + ' с');
+                  A.backgroundLastLogAt = Date.now();
+              }
+              return false;
+          } finally {
+              A.backgroundInFlight = false;
           }
       }
       function releaseStuckBusy() {
@@ -26305,6 +26895,13 @@ body.mw-helper-tip-on .simple-tooltip {
               log: logText().slice(0, 1500)
           });
           aLog('Итог: ' + stats.lastResult + '. Боёв за неделю: ' + stats.fights);
+          // Также обновляем A.lastStatsData, чтобы статистика была актуальна на всех страницах
+          if (week || wins) {
+              if (!A.lastStatsData) A.lastStatsData = { updatedAt: Date.now() };
+              if (week) A.lastStatsData.fights = Number(week) || 0;
+              if (wins) A.lastStatsData.wins = Number(wins) || 0;
+              A.lastStatsData.updatedAt = Date.now();
+          }
           try {
               sessionStorage.setItem('MYWAY_ARENA_TG_PENDING', JSON.stringify({
                   id: id, result: result, pts: pts, me: me, opp: opp, title: title
@@ -26312,41 +26909,69 @@ body.mw-helper-tip-on .simple-tooltip {
           } catch (e) { }
           flushArenaTelegram();
           try { sessionStorage.removeItem(LS_LIVE); } catch (e) { }
-          setTimeout(() => {
-              if (!/\/alley\/?$/.test(location.pathname)) location.href = '/alley/';
-              setPhase('wait_window', 'после боя');
-          }, 4000);
+          // Этап А: бой завершён — фиксируем результат и освобождаем управление
+          setPhase('finished', 'боев завершён');
+          aLog('Бой завершён. Результат: ' + result + (pts ? ' ' + pts : '') + '. Управление передано пользователю.');
+          // Явное освобождение замка навигации, чтобы пользователь мог свободно перемещаться
+          if (typeof MoswarLib !== 'undefined' && MoswarLib.Navigation && typeof MoswarLib.Navigation.unlock === 'function') {
+              MoswarLib.Navigation.unlock();
+              aLog('Замок навигации снят — управление игрой свободно.');
+          }
+          // Переходим в ожидание следующей записи — НЕ переходим на /alley/ принудительно
+          if (A.server && A.server.schedule && Number(A.server.schedule.refreshAt) > 0) {
+              A.nextRegistrationAt = Number(A.server.schedule.refreshAt) * 1000;
+              aLog('Следующая запись ожидается в: ' + new Date(A.nextRegistrationAt).toLocaleTimeString());
+          } else {
+              A.nextRegistrationAt = 0;
+          }
+          A.registrationSource = '';
+          A.registrationDetectedAt = 0;
+          setPhase('waiting_registration', 'очікування вікна запису');
       }
 
       function zoneBox(name, value) {
-          return document.querySelector('input[name="' + name + '"][value="' + value + '"]');
+          const el = document.querySelector('input[name="' + name + '"][value="' + value + '"]');
+          if (!el) aLog('zoneBox: не найден input[name="' + name + '"][value="' + value + '"]');
+          return el;
       }
       function decisionSeconds() {
           const root = document.querySelector('.fight-arena') || document.querySelector('.blindfight');
+          if (!root) aLog('decisionSeconds: корневой элемент .fight-arena или .blindfight не найден');
           const text = ((root && root.innerText) || '').replace(/\s+/g, ' ');
           const m = text.match(/Тик-так:\s*(\d+)/);
           return m ? Number(m[1]) : null;
       }
       function choiceButton() {
-          return document.querySelector('#fight-button-text');
+          const el = document.querySelector('#fight-button-text');
+          if (!el) aLog('choiceButton: #fight-button-text не найден');
+          return el;
       }
       function selectAndSend() {
           const me = sideName('.group1');
           const opp = sideName('.group2');
           const scanned = scanLog(me, opp);
-          if (/Победители/.test(scanned.text)) { handleResult(); A.busy = false; return; }
+          if (/Победители/.test(scanned.text)) { aLog('Бой: Победители найдены в логе, обработка результата'); handleResult(); A.busy = false; return; }
           const btn = choiceButton();
-          if (!btn || !/Выбери/.test(btn.innerText || '')) { A.busy = false; return; }
-          if (!zoneBox('blindfight-defence', 'defence_1') || !zoneBox('blindfight-attack', 'attack_1')) {
-              A.busy = false;
-              return;
-          }
+          if (!btn) { aLog('Бой: choiceButton() вернул null, элемент #fight-button-text не найден'); A.busy = false; return; }
+          if (!/Выбери/.test(btn.innerText || '')) { aLog('Бой: текст кнопки не содержит "Выбери" (text="' + (btn.innerText || '') + '")'); A.busy = false; return; }
+          const defBox = zoneBox('blindfight-defence', 'defence_1');
+          const atkBox = zoneBox('blindfight-attack', 'attack_1');
+          if (!defBox) { aLog('Бой: zoneBox blindfight-defence defence_1 не найден'); A.busy = false; return; }
+          if (!atkBox) { aLog('Бой: zoneBox blindfight-attack attack_1 не найден'); A.busy = false; return; }
+          aLog('Бой: все проверки пройдены, выбор зон...');
           const live = liveState();
           rememberTurn(live, scanned);
           const fightId = (location.pathname || '').match(/\/fight\/(\d+)/);
           const fid = fightId ? fightId[1] : '';
           const strat = STRATS[cfg.strategy] || STRATS.rampart;
+          aLog('Бой: режим=' + (cfg.strategy || 'неизвестно') + ', план=' + strat.plan + ', заголовок=' + strat.title);
           const pick = pickZones(strat.plan, live);
+          if (!pick || typeof pick.atk !== 'number' || !Array.isArray(pick.def) || pick.def.length < 2) {
+              aLog('Бой: pickZones вернул некорректный результат: ' + JSON.stringify(pick) + ', план=' + strat.plan + ', стиль=' + (pick && pick.style));
+              A.busy = false;
+              return;
+          }
+          aLog('Бой: pickZones OK, атака=' + pick.atk + ', защита=' + pick.def.join(',') + ', стиль=' + pick.style);
           if (fid) {
               const zn = (id) => (ZONES.find(z => z.id === id) || {}).name || id;
               arenaHistoryRecord(fid, 'round', {
@@ -26359,7 +26984,7 @@ body.mw-helper-tip-on .simple-tooltip {
           const jq = w.jQuery || w.$;
           function setBox(name, value) {
               const el = zoneBox(name, value);
-              if (!el) return false;
+              if (!el) { aLog('Бой: setBox не нашёл ' + name + '=' + value); return false; }
               el.checked = true;
               try { if (jq) jq(el).prop('checked', true).trigger('change'); } catch (e) { }
               el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -26374,12 +26999,13 @@ body.mw-helper-tip-on .simple-tooltip {
           const atkOk = setBox('blindfight-attack', 'attack_' + pick.atk);
           const zn = (id) => (ZONES.find(z => z.id === id) || {}).name || id;
           const line = ((pick.style === 'plain' || (pick.style === 'bare' && !(live.buffs && live.buffs.length))) ? 'Без усилений. ' : (pick.style === 'bare' ? 'Без пробоя. ' : '')) + 'Ход: удар в ' + zn(pick.atk) + ', блок ' + pick.def.map(zn).join(' + ');
+          aLog('Бой: выбран ' + line);
           setTimeout(() => {
               const defenceCount = document.querySelectorAll('[name="blindfight-defence"]:checked').length;
               const attackCount = document.querySelectorAll('[name="blindfight-attack"]:checked').length;
               const field = document.querySelector('#actionfield');
               if (!(atkOk && defOk && defenceCount >= 2 && attackCount >= 1)) {
-                  aLog('Ход не собран: защита ' + defenceCount + ', атака ' + attackCount);
+                  aLog('Ход не собран: защита ' + defenceCount + ', атака ' + attackCount + ' (defOk=' + defOk + ', atkOk=' + atkOk + ')');
                   A.busy = false;
                   return;
               }
@@ -26468,21 +27094,96 @@ body.mw-helper-tip-on .simple-tooltip {
               if (isLive()) handleResult();
               return;
           }
-          if (!isLive() || A.busy || A.stepSent) return;
-          if (!choosing) return;
+          if (!isLive() || A.busy || A.stepSent) {
+              if (!isLive()) aLog('Бой: не isLive, пропуск');
+              else if (A.busy) aLog('Бой: A.busy=true, пропуск');
+              else if (A.stepSent) aLog('Бой: A.stepSent=true, пропуск');
+              return;
+          }
+          if (!choosing) {
+              aLog('Бой: кнопка не в состоянии "Выбери" (text="' + text + '"), ожидание');
+              return;
+          }
+          aLog('Бой: обнаружен выбор хода, текст кнопки="' + text + '", tick=' + tick);
           A.busy = true;
           A.busyAt = Date.now();
-          try { selectAndSend(); } catch (e) { aLog('Ошибка хода: ' + e); A.busy = false; A.busyAt = 0; }
+          try { selectAndSend(); } catch (e) {
+              const stratName = (STRATS[cfg.strategy] || {}).title || cfg.strategy || 'неизвестно';
+              aLog('Ошибка хода (' + stratName + '): ' + e);
+              A.busy = false;
+              A.busyAt = 0;
+          }
       }
 
       function syncLobbyCounters() {
-          readArenaBoard();
+          const board = readArenaBoard();
           const text = (document.body.innerText || '').replace(/\s+/g, ' ');
-          const fights = text.match(/Бои:\s*(\d+)\s*\/\s*(\d+)/);
-          const wins = text.match(/Выиграно\s+боев\s*(\d+)\s*из\s*(\d+)/i);
-          if (fights) stats.fights = Number(fights[1]) || 0;
-          if (wins) stats.wins = Number(wins[1]) || 0;
+
+          // Парсинг из конкретных DOM-элементов (источники из задания)
+          // 1. Бои за неделю: .battle2025-setup-header — текст "Бои за неделю · 1/50"
+          const setupHeader = document.querySelector('.battle2025-setup-header');
+          if (setupHeader) {
+              const m = (setupHeader.innerText || '').match(/(\d+)\s*\/\s*(\d+)/);
+              if (m) {
+                  stats.fights = Number(m[1]) || 0;
+                  stats.fightsLimit = Number(m[2]) || 0;
+                  aLog('Статистика: бои за неделю из .battle2025-setup-header = ' + stats.fights + ' из ' + stats.fightsLimit);
+              }
+          }
+          // 2. Победы: .battle2025-progress-details b — текст "0 из 35"
+          const progressDetailsB = document.querySelector('.battle2025-progress-details b');
+          if (progressDetailsB) {
+              const m = (progressDetailsB.innerText || '').match(/(\d+)\s*из\s*(\d+)/);
+              if (m) {
+                  stats.wins = Number(m[1]) || 0;
+                  stats.winsTotal = Number(m[2]) || 0;
+                  aLog('Статистика: победы из .battle2025-progress-details b = ' + stats.wins + ' из ' + stats.winsTotal);
+              }
+          }
+
+          // Fallback: парсинг из текста всей страницы (если элементы не найдены)
+          if (stats.fights == null) {
+              const fights = text.match(/Бои\s+за\s+неделю[^0-9]*(\d+)\s*\/\s*(\d+)/);
+              if (fights) {
+                  stats.fights = Number(fights[1]) || 0;
+                  stats.fightsLimit = Number(fights[2]) || 0;
+              }
+          }
+          if (stats.wins == null) {
+              const wins = text.match(/Выиграно\s+боев\s*(\d+)\s*из\s*(\d+)/i);
+              if (wins) {
+                  stats.wins = Number(wins[1]) || 0;
+                  stats.winsTotal = Number(wins[2]) || 0;
+              }
+          }
+
+          // Parse clan and player ratings from board
+          if (board.clan && board.clan.place) A.lastClanPlace = Number(board.clan.place) || null;
+          if (board.clan && board.clan.points) A.lastClanPoints = Number(board.clan.points) || null;
+          if (board.player && board.player.place) A.lastPlayerPlace = Number(board.player.place) || null;
+          if (board.player && board.player.points) A.lastPlayerPoints = Number(board.player.points) || null;
+
+          // Also keep legacy lastPlace/lastPoints for backward compatibility (use player rating)
+          if (board.player && board.player.place) A.lastPlace = Number(board.player.place) || null;
+          if (board.player && board.player.points) A.lastPoints = Number(board.player.points) || null;
+
+          // Also update A.lastStatsData so non-/alley/ pages can display the values
+          if (!A.lastStatsData) A.lastStatsData = { updatedAt: Date.now() };
+          if (stats.fights != null) A.lastStatsData.fights = stats.fights;
+          if (stats.fightsLimit != null) A.lastStatsData.fightsLimit = stats.fightsLimit;
+          if (stats.wins != null) A.lastStatsData.wins = stats.wins;
+          if (stats.winsTotal != null) A.lastStatsData.winsTotal = stats.winsTotal;
+          if (board.clan && board.clan.place) A.lastStatsData.clanPlace = Number(board.clan.place) || null;
+          if (board.clan && board.clan.points) A.lastStatsData.clanPoints = Number(board.clan.points) || null;
+          if (board.player && board.player.place) A.lastStatsData.playerPlace = Number(board.player.place) || null;
+          if (board.player && board.player.points) A.lastStatsData.playerPoints = Number(board.player.points) || null;
+          if (board.tickets) A.lastStatsData.tickets = Number(board.tickets) || null;
+          A.lastStatsData.updatedAt = Date.now();
+
           saveStats();
+
+          // Update unified display
+          updateArenaDisplay(board, A.server);
       }
 
       function ensureArenaOpen() {
@@ -26596,11 +27297,52 @@ body.mw-helper-tip-on .simple-tooltip {
           location.href = '/alley/';
       }
 
+      async function resolveArenaJoinFailure(joined, reason) {
+          A.joinLock = false;
+          A.joinHold = Date.now() + 15000;
+          const why = (joined && (joined.error || joined.title || joined.raw)) || reason || 'нет времени боя';
+          aLog('Запись не подтвердилась: ' + String(why).slice(0, 80));
+          try {
+              const again = await fetchArenaStatusLive(false);
+              if (isRegistrationAvailable(again)) {
+                  setPhase('registration_available', 'окно всё ещё открыто');
+                  return;
+              }
+              if (again && again.schedule) {
+                  if (Number(again.schedule.refreshAt) > 0) A.nextRegistrationAt = Number(again.schedule.refreshAt) * 1000;
+                  setPhase('waiting_registration', 'окно закрылось');
+                  return;
+              }
+          } catch (e) { }
+          // Результат не подтверждён. Не переходим в registration_available по слуху:
+          // оставляем registering, чтобы повторная попытка шла после joinHold.
+          setPhase('registering', 'результат записи не подтверждён, повтор позже');
+      }
+
       async function arenaLobbyTick() {
           releaseStuckBusy();
           if (A.busy) return;
+
+          // Этап В: запись стала доступна — выполняем регистрацию
+          if (A.phase === 'registration_available' && isLive()) {
+              setPhase('registering', 'начало регистрации');
+              // Не возвращаемся — продолжаем выполнение ниже для регистрации
+          }
+
           let data = null;
-          try { data = await fetchArenaStatus(false); } catch (e) { data = A.server; }
+          try {
+              data = (A.phase === 'registering' || A.phase === 'registration_available')
+                  ? await fetchArenaStatusLive(false)
+                  : await fetchArenaStatus(false);
+          } catch (e) {
+              if (A.phase === 'registering' || A.phase === 'registration_available') {
+                  A.joinLock = false;
+                  A.joinHold = Date.now() + 5000;
+                  aLog('Не удалось получить актуальный статус Арены, регистрация отложена: ' + ((e && e.message) || e));
+                  return;
+              }
+              data = A.server;
+          }
           if (isLive() && data && data.fightUrl) {
               aLog('Бой создан, открываю ринг');
               location.href = data.fightUrl;
@@ -26612,9 +27354,12 @@ body.mw-helper-tip-on .simple-tooltip {
           if (haveServer) A.windowLine = serverWindowLine(data);
           const obj = apObj();
           if (!obj) {
-              if (!haveServer) A.windowLine = 'Окно Арены ещё не открыто. Старт сам зайдёт в Закоулки.';
+              if (!haveServer) A.windowLine = 'Окно Арены ещё не открыто.';
               paintStatus();
-              if (isLive()) ensureArenaOpen();
+              // В ожидании и во время регистрации не открываем окно принудительно:
+              // в waiting_registration фоновый режим не должен вмешиваться в управление.
+              // В registration_available открытие окна допустимо после подтверждения.
+              if (isLive() && A.phase !== 'waiting_registration' && A.phase !== 'registering') ensureArenaOpen();
               return;
           }
           syncLobbyCounters();
@@ -26623,12 +27368,99 @@ body.mw-helper-tip-on .simple-tooltip {
           const isQueued = serverQueued || !!obj.isQueued;
           const windowOpen = haveServer ? serverOpen : alpineOpen;
           const tickets = (data && typeof data.tickets === 'number') ? data.tickets : Number(obj.playerTicketsAmount);
+          const place = A.lastPlace != null ? A.lastPlace : (data && data.ratingPlace ? data.ratingPlace : (obj.playerRatingPlace || obj.ratingPlace || null));
+          const points = A.lastPoints != null ? A.lastPoints : (data && data.ratingPoints ? data.ratingPoints : (obj.playerRatingPoints || obj.ratingPoints || obj.points || null));
           A.bag = readBag();
           if (!haveServer) A.windowLine = windowLine(sched, !!obj.canJoin, isQueued);
-          paintCounters(isNaN(tickets) ? null : tickets, windowOpen, isQueued);
+          const board = readArenaBoard();
+          updateArenaDisplay(board, data);
           paintModes();
 
           if (!isLive()) return;
+
+          // Если мы в фазе registering — выполняем регистрацию
+if (A.phase === 'registering') {
+            if (cfg.autoJoin && windowOpen) {
+                if (serverQueued || !!obj.isQueued) {
+                    aLog('Уже в очереди — повторная запись не отправляю');
+                    try { await pollFightUrl(); } catch (e) { }
+                    setPhase('registered', 'запись уже была');
+                    setTimeout(() => { A.joinLock = false; }, 20000);
+                    return;
+                }
+                if (A.joinLock || (A.joinHold && Date.now() < A.joinHold)) {
+                      setPhase('registering', 'ожидание снятия блокировки');
+                      return;
+                  }
+                  if (stats.fights >= cfg.maxFightsWeek) {
+                      setPhase('cooldown', 'лимит недели');
+                      aLog('Лимит боёв ' + cfg.maxFightsWeek + ' исчерпан');
+                      return;
+                  }
+                  if (!isNaN(tickets) && tickets < 1) {
+                      aLog('Нет билета — запись пропущена');
+                      setPhase('cooldown', 'нет билета');
+                      return;
+                  }
+                  const hp = arenaHp();
+                  if (hp != null && hp < 80) {
+                      const ready = await raiseHpBeforeJoin(hp);
+                      if (!ready) return;
+                  }
+                  const plainMode = (STRATS[cfg.strategy] || {}).plan === 'plain';
+                  const picked = plainMode ? [] : (cfg.autoBuffs ? chooseBuffs(A.bag) : (obj.selectedBuffs || []));
+                  if (cfg.autoBuffs && !plainMode && !A.bag) {
+                      aLog('Сумку ещё не вижу, запись на следующем проходе');
+                      setPhase('registering', A.windowLine);
+                      return;
+                  }
+                  if (plainMode || cfg.autoBuffs) {
+                      applyBuffs(obj, picked);
+                      savePicked(picked, plainMode ? 'plain' : fightPlanOf(picked));
+                  }
+                  A.joinLock = true;
+                  A.busy = true;
+                  A.busyAt = Date.now();
+                  const pickedNames = picked.map(c => BUFF_NAMES[Number(String(c).replace('arena_item', ''))] || c);
+                  aLog(pickedNames.length ? ('Запись: ' + pickedNames.join(', ')) : 'Запись без усилений');
+                  try {
+                      const joined = await joinQueue(picked);
+                      const queuedOk = joined && Number(joined.result) === 1 && !!(joined.fightStartTime || joined.fightStartsAt || typeof joined.tickets === 'number');
+                      if (queuedOk) {
+                          aLog('В очереди. Бой в ' + (joined.fightStartTime || '') + '. Билетов: ' + joined.tickets);
+                          tgArena('Записан. Бой в ' + (joined.fightStartTime || ''));
+                          try { await pollFightUrl(); } catch (e) { }
+                          setPhase('registered', 'запись подтверждена');
+                          setTimeout(() => { A.joinLock = false; }, 20000);
+                      } else {
+                          let already = false;
+                          try {
+                              const again = await fetchArenaStatus(true);
+                              already = !!(again && again.queued);
+                          } catch (e) { }
+                          if (already) {
+                              aLog('Запись уже есть, второй раз не отправляю');
+                              setPhase('registered', 'запись уже была');
+                              setTimeout(() => { A.joinLock = false; }, 20000);
+                          } else {
+                              await resolveArenaJoinFailure(joined, 'нет времени боя');
+                          }
+                      }
+                  } catch (e) {
+                      await resolveArenaJoinFailure(null, 'ошибка записи: ' + e);
+                  }
+                  setTimeout(() => { A.busy = false; A.busyAt = 0; }, 3000);
+                  return;
+              } else {
+                  // Окно закрылось во время попытки регистрации
+                  if (data && data.schedule && Number(data.schedule.refreshAt) > 0) {
+                      A.nextRegistrationAt = Number(data.schedule.refreshAt) * 1000;
+                  }
+                  aLog('Окно записи закрылось, возвращаюсь к ожиданию');
+                  setPhase('waiting_registration', 'окно закрылось');
+                  return;
+              }
+          }
 
           if ((STRATS[cfg.strategy] || {}).plan === 'plain' && !isQueued) {
               if (A.prepared !== 'plain') {
@@ -26667,7 +27499,8 @@ body.mw-helper-tip-on .simple-tooltip {
               return;
           }
 
-          if (cfg.autoJoin && windowOpen && isLive()) {
+          // Стандартная логика автозаписи для совместимости (когда не в registration_available/registering)
+          if (cfg.autoJoin && windowOpen && isLive() && A.phase !== 'waiting_registration') {
               if (A.joinLock || (A.joinHold && Date.now() < A.joinHold)) {
                   setPhase('wait_window', A.windowLine);
                   return;
@@ -26724,18 +27557,23 @@ body.mw-helper-tip-on .simple-tooltip {
                           setPhase('wait_fight', A.windowLine);
                           setTimeout(() => { A.joinLock = false; }, 20000);
                       } else {
-                          A.joinLock = false;
-                          A.joinHold = Date.now() + 15000;
-                          const why = (joined && (joined.error || joined.title || joined.raw)) || 'нет времени боя';
-                          aLog('Запись не подтвердилась: ' + String(why).slice(0, 80));
-                          setPhase('wait_window', A.windowLine);
+                          await resolveArenaJoinFailure(joined, 'нет времени боя');
                       }
                   }
               } catch (e) {
-                  A.joinLock = false;
-                  aLog('Ошибка записи: ' + e);
+                  await resolveArenaJoinFailure(null, 'ошибка записи: ' + e);
               }
               setTimeout(() => { A.busy = false; A.busyAt = 0; }, 3000);
+              return;
+          }
+
+          // В фазе waiting_registration на странице аллеи — просто показываем статус
+          if (A.phase === 'waiting_registration') {
+              setPhase('waiting_registration', A.windowLine);
+              if (A.waitNote !== A.windowLine) {
+                  A.waitNote = A.windowLine;
+                  aLog('Ожидание записи: ' + A.windowLine);
+              }
               return;
           }
 
@@ -26747,12 +27585,26 @@ body.mw-helper-tip-on .simple-tooltip {
       }
 
       function onFightPage() {
-          if (!/\/fight\/\d+/.test(location.pathname || '')) return false;
+          const path = location.pathname || '';
+          const isFightPath = /\/fight\/\d+/.test(path);
+          if (!isFightPath) {
+              aLog('onFightPage: не страница боя (path=' + path + ')');
+              return false;
+          }
+          // Страница по пути /fight/X/ — это всегда страница боя, даже без fightType и без DOM-элементов
           let kind = '';
           try { kind = pageWindow().fightType || ''; } catch (e) { }
-          if (kind && kind !== 'arena') return false;
-          if (kind === 'arena') return true;
-          return !!document.querySelector('.fight-arena, .blindfight, [name="blindfight-attack"], .arena-fighter-zone, .arena-prep');
+          if (kind && kind !== 'arena') {
+              aLog('onFightPage: fightType=' + kind + ', не арена, но путь=/fight/X/ — считаем ареной');
+              return true;
+          }
+          if (kind === 'arena') {
+              aLog('onFightPage: fightType=arena, OK');
+              return true;
+          }
+          const hasArenaEl = !!document.querySelector('.fight-arena, .blindfight, [name="blindfight-attack"], .arena-fighter-zone, .arena-prep');
+          aLog('onFightPage: fightType пуст, путь=/fight/X/, элементы=arena? ' + hasArenaEl);
+          return true; // путь /fight/X/ уже достаточно для обнаружения боя
       }
 
       async function chaseFight() {
@@ -27066,7 +27918,7 @@ body.mw-helper-tip-on .simple-tooltip {
       }
 
       function evaluateChameleonCombination(items, oppHp, ourHp, ratio, policyCfg) {
-          const bag = readBag() || {};
+          const bag = readBag() || A.bag || {};
           const selectedCodes = new Set();
           const result = [];
           const maxSlots = policyCfg ? policyCfg.maxSlots : 4;
@@ -27171,6 +28023,7 @@ body.mw-helper-tip-on .simple-tooltip {
           if (history[fightId].events.length > 100) history[fightId].events = history[fightId].events.slice(-100);
           arenaHistorySave(history);
           A.arenaHistoryFightId = fightId;
+          if (typeof arenaPaintHistory === 'function') arenaPaintHistory();
       }
       function arenaHistorySetResult(fightId, result) {
           if (!fightId) return;
@@ -27180,6 +28033,7 @@ body.mw-helper-tip-on .simple-tooltip {
               history[fightId].endedAt = Date.now();
               history[fightId].updatedAt = Date.now();
               arenaHistorySave(history);
+              if (typeof arenaPaintHistory === 'function') arenaPaintHistory();
           }
       }
       function arenaHistoryExport() {
@@ -27219,14 +28073,55 @@ body.mw-helper-tip-on .simple-tooltip {
       }
       async function arenaTick() {
           try {
+              const board = readArenaBoard();
+              updateArenaDisplay(board, A.server);
               flushArenaTelegram();
               if (stats.weekKey !== weekKeyNow()) { stats.weekKey = weekKeyNow(); stats.wins = 0; stats.fights = 0; saveStats(); }
               watchServerClock();
               releaseStuckBusy();
+
+              const path = location.pathname || '';
+              aLog('Тик: фаза=' + A.phase + ', путь=' + path + ', busy=' + A.busy + ', stepSent=' + A.stepSent + ', arenaPrepReady=' + A.arenaPrepReady + ', arenaPrepVerified=' + A.arenaPrepVerified);
+
+              // Этап Б: ожидание следующей записи. Единственный фоновый механизм —
+              // актуальный AJAX-запрос статуса без навигации и без действий в игре.
+              if (A.phase === 'waiting_registration') {
+                  if (!isLive()) return;
+                  const detected = await arenaBackgroundTick();
+                  if (detected) return;
+                  if (!A._lastFreeLog || Date.now() - A._lastFreeLog > 30000) {
+                      aLog('Ожидание записи: управление у пользователя, навигация не выполняется');
+                      A._lastFreeLog = Date.now();
+                  }
+                  return;
+              }
+
               if (isPrepPage()) {
                   const prepDone = await arenaPreparation();
                   if (prepDone) {
                       A.arenaPrepReady = true;
+                      aLog('Подготовка завершена, проверяем переход на страницу боя...');
+                      // Если ещё не на странице боя — пытаемся перейти (не чаще раза в 5 сек)
+                      if (!/\/fight\/\d+/.test(location.pathname || '')) {
+                          if (Date.now() - (A.lastPrepNavAt || 0) > 5000) {
+                              A.lastPrepNavAt = Date.now();
+                              // Пробуем через pollFightUrl (queued=1 возвращает fightUrl)
+                              try {
+                                  const pollData = await pollFightUrl();
+                                  if (pollData && pollData.fightUrl) {
+                                      return;
+                                  }
+                              } catch (e) { }
+                              // Пробуем chaseFight (проверяет состояние игрока)
+                              if (await chaseFight()) return;
+                              // Прямая навигация по fightUrl из серверных данных
+                              if (A.server && A.server.fightUrl) {
+                                  aLog('Подготовка завершена, открываю ринг: ' + A.server.fightUrl);
+                                  location.href = A.server.fightUrl;
+                                  return;
+                              }
+                          }
+                      }
                   }
                   return;
               }
@@ -27234,7 +28129,7 @@ body.mw-helper-tip-on .simple-tooltip {
               let data = null;
               try { data = await fetchArenaStatus(false); } catch (e) { data = A.server; }
               if (isLive() && data && data.fightUrl && !/\/fight\/\d+/.test(location.pathname || '')) {
-                  aLog('Идёт бой, открываю ринг');
+                  aLog('Идёт бой, открываю ринг: ' + data.fightUrl);
                   location.href = data.fightUrl;
                   return;
               }
@@ -27247,12 +28142,34 @@ body.mw-helper-tip-on .simple-tooltip {
                   await arenaLobbyTick();
                   return;
               }
-              if (isLive() && Date.now() - A.lastNavAt > 12000) {
-                  A.lastNavAt = Date.now();
-                  const open = data && data.schedule && data.schedule.open;
-                  aLog(open ? 'Окно открыто, иду в Закоулки' : 'Возврат в Закоулки, жду окно записи');
-                  location.href = '/alley/';
+              if (A.phase === 'wait_window' && isLive()
+                  && data && data.schedule && data.schedule.open
+                  && data.schedule.enabled !== false && !data.queued && !data.fightUrl) {
+                  if (Date.now() - A.lastNavAt > 12000) {
+                      A.lastNavAt = Date.now();
+                      aLog('Окно открыто, иду в Закоулки');
+                      location.href = '/alley/';
+                  }
+                  return;
               }
+              // Этап В: запись доступна — получаем управление и переходим на Арену
+              if (A.phase === 'registration_available' && isLive()) {
+                  if (Date.now() - A.lastNavAt > 3000) {
+                      A.lastNavAt = Date.now();
+                      aLog('Получаю управление для регистрации. Переход в Закоулки.');
+                      location.href = '/alley/';
+                  }
+                  return;
+              }
+              // Если мы на странице боя (path=/fight/X/) но onFightPage() вернул false,
+              // пробуем принудительно запустить бой через chaseFight или прямой вызов
+              if (/\/fight\/\d+/.test(path)) {
+                  aLog('Тик: на странице боя но onFightPage()=false, пробуем arenaFightTick()');
+                  arenaFightTick();
+                  return;
+              }
+              // Остальные фазы (wait_fight, preparation, fighting и т.д.) не должны форсировать навигацию
+              // если пользователь не на странице Арены. Навигация только по необходимости.
           } catch (e) {
               console.error('[Арена] Ошибка тика:', e);
               A.busy = false;
@@ -27352,29 +28269,336 @@ body.mw-helper-tip-on .simple-tooltip {
       const ui = Utils.createPanel('mw-arena-panel', '<span class="arena-ico"><img src="/@/images/loc/buba/bubas/103_large.png" alt=""></span> Арена', { moduleId: 'arena' });
       if (!ui) return;
       bindArenaFrame(ui.panel, ui.header);
+
+      // --- Тема оформления и CSS-переменные для glassmorphism ---
+      const detectTheme = () => {
+          if (typeof window.matchMedia === 'function') {
+              return window.matchMedia('(prefers-color-scheme: dark)').matches;
+          }
+          return false;
+      };
+      const isDarkTheme = detectTheme();
+      const themeMedia = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+      if (themeMedia) {
+          themeMedia.addEventListener('change', () => {
+              applyThemeColors(detectTheme());
+          });
+      }
+
+      function applyThemeColors(dark) {
+          const root = ui.panel;
+          if (!root || !root.style || typeof root.style.setProperty !== 'function') return;
+          if (dark) {
+              root.style.setProperty('--arena-bg', 'rgba(18,18,22,0.90)');
+              root.style.setProperty('--arena-bg-secondary', 'rgba(28,28,34,0.85)');
+              root.style.setProperty('--arena-border', 'rgba(255,255,255,0.12)');
+              root.style.setProperty('--arena-border-light', 'rgba(255,255,255,0.06)');
+              root.style.setProperty('--arena-text-primary', '#f3f4f6');
+              root.style.setProperty('--arena-text-secondary', '#9ca3af');
+              root.style.setProperty('--arena-text-muted', '#6b7280');
+              root.style.setProperty('--arena-accent', '#c2823f');
+              root.style.setProperty('--arena-accent-glow', 'rgba(194,130,63,0.35)');
+              root.style.setProperty('--arena-active', '#22c55e');
+              root.style.setProperty('--arena-active-glow', 'rgba(34,197,94,0.4)');
+              root.style.setProperty('--arena-surface', 'rgba(40,40,48,0.75)');
+              root.style.setProperty('--arena-surface-hover', 'rgba(55,55,65,0.85)');
+              root.style.setProperty('--arena-shadow', '0 8px 32px rgba(0,0,0,0.55)');
+              root.style.setProperty('--arena-backdrop', 'blur(12px) saturate(1.1)');
+          } else {
+              root.style.setProperty('--arena-bg', 'rgba(245,245,245,0.90)');
+              root.style.setProperty('--arena-bg-secondary', 'rgba(235,235,240,0.85)');
+              root.style.setProperty('--arena-border', 'rgba(0,0,0,0.10)');
+              root.style.setProperty('--arena-border-light', 'rgba(0,0,0,0.05)');
+              root.style.setProperty('--arena-text-primary', '#111827');
+              root.style.setProperty('--arena-text-secondary', '#6b7280');
+              root.style.setProperty('--arena-text-muted', '#9ca3af');
+              root.style.setProperty('--arena-accent', '#c2823f');
+              root.style.setProperty('--arena-accent-glow', 'rgba(194,130,63,0.20)');
+              root.style.setProperty('--arena-active', '#22c55e');
+              root.style.setProperty('--arena-active-glow', 'rgba(34,197,94,0.25)');
+              root.style.setProperty('--arena-surface', 'rgba(255,255,255,0.75)');
+              root.style.setProperty('--arena-surface-hover', 'rgba(240,240,245,0.85)');
+              root.style.setProperty('--arena-shadow', '0 8px 32px rgba(0,0,0,0.12)');
+              root.style.setProperty('--arena-backdrop', 'blur(12px) saturate(1.0)');
+          }
+          root.style.setProperty('--arena-icon-size', '48px');
+          root.style.setProperty('--arena-icon-half', '24px');
+          root.style.setProperty('--arena-gap', '6px');
+      }
+      applyThemeColors(isDarkTheme);
       ui.body.innerHTML = `
+        <style>
+          #mw-arena-panel {
+            background: var(--arena-bg);
+            border: 1px solid var(--arena-border);
+            border-radius: 16px;
+            box-shadow: var(--arena-shadow);
+            backdrop-filter: var(--arena-backdrop);
+            color: var(--arena-text-primary);
+          }
+          #mw-arena-panel .panel-body {
+            background: transparent;
+          }
+          #mw-arena-panel .mw-btn {
+            background: var(--arena-surface);
+            border: 1px solid var(--arena-border);
+            color: var(--arena-text-primary);
+            border-radius: 8px;
+            padding: 4px 10px;
+            font-size: 11px;
+            cursor: pointer;
+            transition: background .15s, border-color .15s;
+          }
+          #mw-arena-panel .mw-btn:hover {
+            background: var(--arena-surface-hover);
+            border-color: var(--arena-accent);
+          }
+          #mw-arena-status {
+            padding: 8px 10px;
+            border-radius: 12px;
+            background: var(--arena-bg-secondary);
+            margin-bottom: 8px;
+            font-weight: 700;
+            line-height: 1.3;
+          }
+          #mw-arena-profile {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 10px;
+            border-radius: 12px;
+            background: var(--arena-surface);
+            margin-bottom: 8px;
+            font-size: 12px;
+          }
+          #mw-arena-profile .section-label {
+            font-weight: 600;
+            color: var(--arena-accent);
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+          }
+          #mw-arena-profile .label-text {
+            color: var(--arena-text-secondary);
+            font-size: 11px;
+          }
+          #mw-arena-profile .value-text {
+            color: var(--arena-text-primary);
+            font-weight: 600;
+            font-size: 11px;
+          }
+          #arena-player-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid var(--arena-accent);
+            background: var(--arena-bg-secondary);
+          }
+          #arena-clan-avatar {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            object-fit: cover;
+            background: var(--arena-bg-secondary);
+          }
+          #mw-arena-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+            padding-top: 4px;
+            border-top: 1px solid var(--arena-border-light);
+          }
+          #mw-arena-strategies-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 8px;
+          }
+          #mw-arena-strategies-viewport {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+          }
+          #mw-arena-strategies-viewport::-webkit-scrollbar {
+            display: none;
+          }
+          #mw-arena-strategies {
+            display: flex;
+            gap: 6px;
+            scroll-snap-align: start;
+            padding: 4px 0;
+          }
+          .arena-carousel-btn {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: 1px solid var(--arena-border);
+            background: var(--arena-surface);
+            color: var(--arena-text-primary);
+            font-size: 16px;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: background .15s, border-color .15s, opacity .15s;
+            user-select: none;
+          }
+          .arena-carousel-btn:hover {
+            background: var(--arena-surface-hover);
+            border-color: var(--arena-accent);
+          }
+          .arena-carousel-btn:disabled {
+            opacity: 0.4;
+            cursor: default;
+            border-color: var(--arena-border-light);
+          }
+          .arena-carousel-btn:disabled:hover {
+            background: var(--arena-surface);
+            border-color: var(--arena-border-light);
+          }
+          .arena-strategy-icon {
+            position: relative;
+            width: var(--arena-icon-size);
+            height: var(--arena-icon-size);
+            flex-shrink: 0;
+            margin: 0 4px;
+            background: var(--arena-surface);
+            border: 2px solid var(--arena-border);
+            border-radius: 50%;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform .2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow .2s, border-color .15s, background .15s;
+            z-index: 1;
+          }
+          .arena-strategy-icon:not(.active):hover,
+          .arena-strategy-icon:not(.active):focus-visible {
+            transform: scale(1.25);
+            z-index: 10;
+            background: var(--arena-surface-hover);
+            border-color: var(--arena-accent);
+            box-shadow: 0 0 12px var(--arena-accent-glow);
+          }
+          .arena-strategy-icon.active:hover,
+          .arena-strategy-icon.active:focus-visible {
+            transform: scale(1.25);
+            z-index: 10;
+          }
+          .arena-strategy-icon:hover::after,
+          .arena-strategy-icon:focus-visible::after {
+            content: attr(data-hint);
+            position: absolute;
+            bottom: calc(100% + 8px);
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 4px 8px;
+            border-radius: 6px;
+            background: var(--arena-bg-secondary);
+            border: 1px solid var(--arena-border);
+            color: var(--arena-text-primary);
+            font-size: 10px;
+            line-height: 1.3;
+            white-space: nowrap;
+            min-width: 120px;
+            max-width: 200px;
+            text-align: center;
+            box-shadow: var(--arena-shadow);
+            z-index: 20;
+            opacity: 1;
+            animation: arena-tooltip-fade .2s ease forwards;
+          }
+          .arena-strategy-icon.active {
+            border-color: var(--arena-active);
+            background: linear-gradient(155deg, #5c4a36 0%, #7a5c3c 36%, #e0a76e 68%, var(--arena-active) 100%);
+            box-shadow: inset 0 2px 4px rgba(255,255,255,0.15), inset 0 -8px 14px rgba(0,0,0,0.3), 0 0 0 2px var(--arena-active-glow), 0 0 14px var(--arena-active-glow);
+            animation: arena-pulse 2.5s ease-in-out infinite;
+          }
+          @keyframes arena-tooltip-fade {
+            from { opacity: 0; transform: translateX(-50%) translateY(4px); }
+            to { opacity: 1; transform: translateX(-50%) translateY(0); }
+          }
+          #mw-arena-history {
+            margin-top: 8px;
+            padding: 6px 8px;
+            border-radius: 10px;
+            background: var(--arena-bg-secondary);
+            font-size: 11px;
+            line-height: 1.3;
+          }
+        </style>
         <div style="display:flex;gap:8px;margin-bottom:8px;">
           <button id="arena-start" class="mw-btn" style="flex:1;">▶ Старт</button>
           <button id="arena-pause" class="mw-btn" style="flex:1;">⏸ Пауза</button>
           <button id="arena-stop" class="mw-btn" style="flex:1;">⏹ Стоп</button>
         </div>
-        <div id="mw-arena-status" style="padding:8px 10px;border-radius:12px;background:rgba(0,0,0,.22);margin-bottom:8px;font-weight:700;line-height:1.3;"></div>
-        <select id="arena-strategy" class="mw-input" style="width:100%;margin:0 0 8px;padding:6px 8px;"></select>
-        <div id="mw-arena-modes" style="display:flex;gap:8px;min-height:40px;margin-bottom:8px;"></div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;font-size:11px;margin-bottom:8px;">
+        <div id="mw-arena-status" style="padding:8px 10px;border-radius:12px;background:var(--arena-bg-secondary);margin-bottom:8px;font-weight:700;line-height:1.3;color:var(--arena-text-primary);"></div>
+        <div id="mw-arena-profile" style="display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:12px;background:var(--arena-surface);margin-bottom:8px;font-size:12px;color:var(--arena-text-primary);">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <img id="arena-player-avatar" src="" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;border:2px solid var(--arena-accent);background:var(--arena-bg-secondary);">
+            <div style="flex:1;min-width:0;">
+              <div id="arena-player-name" style="font-weight:700;color:var(--arena-text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">—</div>
+              <div id="arena-clan-info" style="display:flex;align-items:center;gap:6px;margin-top:2px;">
+                <img id="arena-clan-avatar" src="" alt="" style="width:20px;height:20px;border-radius:50%;object-fit:cover;background:var(--arena-bg-secondary);">
+                <span id="arena-clan-name" style="color:var(--arena-text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">—</span>
+              </div>
+            </div>
+          </div>
+          <div id="mw-arena-stats-grid" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding-top:4px;border-top:1px solid var(--arena-border-light);">
+            <div style="display:flex;flex-direction:column;gap:4px;">
+              <div class="section-label">Клан</div>
+              <div style="display:flex;gap:12px;font-size:11px;">
+                <div><span class="label-text">Место:</span> <span id="arena-clan-place" class="value-text" style="margin-left:4px;">—</span></div>
+                <div><span class="label-text">Очки:</span> <span id="arena-clan-points" class="value-text" style="margin-left:4px;">—</span></div>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px;">
+              <div class="section-label">Игрок</div>
+              <div style="display:flex;gap:12px;font-size:11px;">
+                <div><span class="label-text">Место:</span> <span id="arena-player-place" class="value-text" style="margin-left:4px;">—</span></div>
+                <div><span class="label-text">Очки:</span> <span id="arena-player-points" class="value-text" style="margin-left:4px;">—</span></div>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px;">
+              <div class="section-label">Личная статистика</div>
+              <div style="display:flex;gap:12px;font-size:11px;">
+                <div><span class="label-text">Бои:</span> <span id="arena-player-fights" class="value-text" style="margin-left:4px;">—</span></div>
+                <div><span class="label-text">Победы:</span> <span id="arena-player-wins" class="value-text" style="margin-left:4px;">—</span></div>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px;">
+              <div class="section-label">Ресурсы</div>
+              <div style="display:flex;gap:12px;font-size:11px;">
+                <div><span class="label-text">Билеты:</span> <span id="arena-player-tickets" class="value-text" style="margin-left:4px;">—</span></div>
+                <div><span class="label-text">След. бой:</span> <span id="arena-next-fight" class="value-text" style="margin-left:4px;">—</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+          <div id="mw-arena-strategies-wrapper">
+            <button class="arena-carousel-btn" id="arena-carousel-left" disabled>‹</button>
+            <div id="mw-arena-strategies-viewport" style="flex:1;min-width:0;width:312px;">
+              <div id="mw-arena-strategies"></div>
+            </div>
+            <button class="arena-carousel-btn" id="arena-carousel-right">›</button>
+          </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;font-size:11px;margin-bottom:8px;color:var(--arena-text-secondary);">
           <label title="Записываться, когда окно открыто"><input type="checkbox" id="arena-cfg-autojoin"> Запись</label>
           <label title="Брать приёмы выбранного режима"><input type="checkbox" id="arena-cfg-autobuffs"> Приёмы</label>
           <label title="Забирать личный приз"><input type="checkbox" id="arena-cfg-autoreward"> Приз</label>
           <label title="Сообщение в Telegram"><input type="checkbox" id="arena-cfg-tg"> TG</label>
           <label title="Лимит боёв в неделю">до <input id="arena-cfg-maxfights" type="number" min="1" max="50" class="mw-input" style="width:46px;padding:1px 4px;"></label>
         </div>
-        <div id="mw-arena-log" style="max-height:72px;overflow-y:auto;font-size:11px;line-height:1.3;opacity:.85;"></div>
-        <div id="mw-arena-history" style="margin-top:8px;padding:6px 8px;border-radius:10px;background:rgba(0,0,0,.15);font-size:11px;line-height:1.3;display:none;">
+        <div id="mw-arena-history" style="margin-top:8px;padding:6px 8px;border-radius:10px;background:var(--arena-bg-secondary);font-size:11px;line-height:1.3;color:var(--arena-text-primary);">
           <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;cursor:pointer;" onclick="this.parentNode.querySelector('#mw-arena-history-list').style.display = this.parentNode.querySelector('#mw-arena-history-list').style.display === 'none' ? 'block' : 'none';">
-            <span style="font-weight:700;">История боя</span>
+            <span style="font-weight:700;color:var(--arena-text-primary);">История боя</span>
             <span id="mw-arena-history-toggle" style="font-size:10px;">▼</span>
           </div>
-          <div id="mw-arena-history-list" style="display:none;max-height:140px;overflow-y:auto;margin-bottom:6px;"></div>
+          <div id="mw-arena-history-list" style="max-height:140px;overflow-y:auto;margin-bottom:6px;"></div>
           <div style="display:flex;gap:6px;">
             <button id="arena-history-copy" class="mw-btn" style="flex:1;font-size:10px;padding:3px 6px;">Скопировать бой</button>
             <button id="arena-history-export" class="mw-btn" style="flex:1;font-size:10px;padding:3px 6px;">Экспортировать историю</button>
@@ -27383,35 +28607,130 @@ body.mw-helper-tip-on .simple-tooltip {
       `;
 
       const $ = (s) => ui.panel.querySelector(s);
-      const stratSel = $('#arena-strategy');
-      Object.keys(STRATS).forEach(key => {
-          const opt = document.createElement('option');
-          opt.value = key;
-          opt.textContent = STRATS[key].title;
-          stratSel.appendChild(opt);
-      });
-      stratSel.value = cfg.strategy;
-      stratSel.title = (STRATS[cfg.strategy] && STRATS[cfg.strategy].hint) || '';
 
-      function buffIcon(num) {
-          const code = 'arena_item' + num;
-          const known = !!A.bag;
-          const qty = known ? Number(A.bag[code] || 0) : null;
-          const wrap = document.createElement('span');
-          wrap.title = (BUFF_NAMES[num] || code) + (qty == null ? '' : (' × ' + qty));
-          wrap.style.cssText = 'position:relative;display:inline-block;width:40px;height:40px;' + (qty === 0 ? 'opacity:.38;filter:grayscale(1);' : '');
-          const img = document.createElement('img');
-          img.src = '/@/images/obj/arena/items/' + num + '.png';
-          img.alt = '';
-          img.style.cssText = 'width:40px;height:40px;border-radius:10px;display:block;';
-          wrap.appendChild(img);
-          if (qty != null) {
-              const badge = document.createElement('span');
-              badge.textContent = String(qty);
-              badge.style.cssText = 'position:absolute;right:-4px;bottom:-4px;min-width:14px;text-align:center;background:rgba(0,0,0,.82);border-radius:7px;padding:0 3px;font-size:10px;line-height:14px;font-weight:700;';
-              wrap.appendChild(badge);
+      function strategyIcon(key) {
+          const strat = STRATS[key];
+          if (!strat) return null;
+
+          const buffNumForMode = {
+              rampart: 17,
+              early: 19,
+              knockout: 6,
+              fortress: 17,
+              mirror: 7,
+              deaf: 15,
+              heal: 9,
+              berserk: 10,
+              heavy: 16
+          };
+
+          const wrap = document.createElement('div');
+          wrap.className = 'arena-strategy-icon';
+          wrap.dataset.strategy = key;
+          wrap.dataset.hint = strat.hint;
+
+          if (key === 'chameleon') {
+              const img = document.createElement('img');
+              img.src = '/@/images/obj/pets/31-8.png';
+              img.alt = strat.title;
+              img.style.cssText = 'width:34px;height:34px;border-radius:8px;object-fit:cover;display:block;filter:drop-shadow(0 2px 4px rgba(0,0,0,.35));';
+              wrap.appendChild(img);
+          } else if (key === 'plain') {
+              wrap.innerHTML = `
+                  <div class="an-hero" style="width:100%;height:100%;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;">
+                      <img class="an-pers" src="/@/images/loc/fightArena2025/banner_img_1_pers.png" alt="Боец Арены" style="width:22px;height:22px;object-fit:cover;position:absolute;left:4px;top:50%;transform:translateY(-50%);z-index:2;">
+                      <img class="an-vs" src="/@/images/loc/fightArena2025/rule_4.png" alt="VS" style="width:16px;height:16px;object-fit:contain;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;">
+                      <img class="an-pers" src="/@/images/loc/fightArena2025/banner_img_1_pers.png" alt="Боец Арены" style="width:22px;height:22px;object-fit:cover;position:absolute;right:4px;top:50%;transform:translateY(-50%);z-index:2;">
+                  </div>
+              `;
+          } else {
+              const num = buffNumForMode[key];
+              const img = document.createElement('img');
+              img.src = '/@/images/obj/arena/items/' + num + '.png';
+              img.alt = strat.title;
+              img.style.cssText = 'width:34px;height:34px;border-radius:10px;object-fit:cover;display:block;filter:drop-shadow(0 2px 4px rgba(0,0,0,.35));';
+              wrap.appendChild(img);
           }
+
+          wrap.title = strat.title + (strat.hint ? '\n' + strat.hint : '');
+          wrap.addEventListener('mouseenter', () => {
+              if (cfg.strategy !== key) wrap.style.background = 'var(--arena-surface-hover)';
+          });
+          wrap.addEventListener('mouseleave', () => {
+              if (cfg.strategy !== key) wrap.style.background = 'var(--arena-surface)';
+          });
+          wrap.addEventListener('click', () => {
+              if (!STRATS[key]) return;
+              cfg.strategy = key;
+              saveCfg();
+              A.bag = readBag();
+              renderStrategies();
+              paintModes();
+              aLog(strat.title);
+          });
           return wrap;
+      }
+
+      function renderStrategies() {
+          const box = $('#mw-arena-strategies');
+          if (!box) return;
+          box.replaceChildren();
+          Object.keys(STRATS).forEach(key => {
+              const icon = strategyIcon(key);
+              if (!icon) return;
+              if (cfg.strategy === key) {
+                  icon.classList.add('active');
+                  icon.style.animation = 'arena-pulse 2.5s ease-in-out infinite';
+              }
+              box.appendChild(icon);
+          });
+          updateCarouselArrows();
+          centerActiveInCarousel();
+      }
+
+      function centerActiveInCarousel() {
+          const viewport = $('#mw-arena-strategies-viewport');
+          const active = $('#mw-arena-strategies .arena-strategy-icon.active');
+          if (!viewport || !active) return;
+          const iconLeft = active.offsetLeft;
+          const iconWidth = active.offsetWidth;
+          const targetScroll = iconLeft - viewport.clientWidth / 2 + iconWidth / 2;
+          viewport.scrollTo({ left: Math.max(0, targetScroll), behavior: 'smooth' });
+      }
+      ui.panel._centerActiveCarousel = centerActiveInCarousel;
+
+      // Стрелки карусели: плавная прокрутка и состояние disabled на краях
+      function updateCarouselArrows() {
+          const viewport = $('#mw-arena-strategies-viewport');
+          const leftBtn = $('#arena-carousel-left');
+          const rightBtn = $('#arena-carousel-right');
+          if (!viewport || !leftBtn || !rightBtn) return;
+          const atStart = viewport.scrollLeft <= 2;
+          const maxScroll = viewport.scrollWidth - viewport.clientWidth - 2;
+          const atEnd = viewport.scrollLeft >= maxScroll;
+          leftBtn.disabled = atStart;
+          rightBtn.disabled = atEnd;
+      }
+
+      const carouselLeftBtn = $('#arena-carousel-left');
+      const carouselRightBtn = $('#arena-carousel-right');
+      const carouselViewport = $('#mw-arena-strategies-viewport');
+      if (carouselLeftBtn && carouselViewport) {
+          carouselLeftBtn.addEventListener('click', () => {
+              carouselViewport.scrollBy({ left: -260, behavior: 'smooth' });
+              setTimeout(updateCarouselArrows, 300);
+          });
+      }
+      if (carouselRightBtn && carouselViewport) {
+          carouselRightBtn.addEventListener('click', () => {
+              carouselViewport.scrollBy({ left: 260, behavior: 'smooth' });
+              setTimeout(updateCarouselArrows, 300);
+          });
+      }
+      if (carouselViewport) {
+          carouselViewport.addEventListener('scroll', () => {
+              updateCarouselArrows();
+          });
       }
 
       function paintModes() {
@@ -27426,7 +28745,6 @@ body.mw-helper-tip-on .simple-tooltip {
           const shown = chooseBuffs(A.bag).map(code => Number(String(code).replace('arena_item', '')));
           strat.buffs.forEach(num => { if (shown.length < 5 && shown.indexOf(num) < 0) shown.push(num); });
           shown.slice(0, 5).forEach(num => box.appendChild(buffIcon(num)));
-          if (stratSel) stratSel.title = strat.hint || strat.title;
       }
 
       function statusMain() {
@@ -27434,7 +28752,15 @@ body.mw-helper-tip-on .simple-tooltip {
           if (A.run === 'pause') return 'Пауза · ' + when;
           if (A.run !== 'run') return 'Стоп · ' + when;
           if (A.phase === 'joining') return 'Записываюсь';
+          if (A.phase === 'registering') return 'Выполняю регистрацию';
+          if (A.phase === 'registered') return 'Запись подтверждена';
+          if (A.phase === 'waiting_registration') return 'Ожидание следующей записи · управление свободно';
+          if (A.phase === 'registration_available') return 'Запись доступна · перехожу на Арену';
+          if (A.phase === 'wait_fight') return 'В очереди · жду бой';
+          if (A.phase === 'preparation') return 'Подготовка к бою';
+          if (A.phase === 'prep_ready') return 'Готов к бою';
           if (A.phase === 'fighting') return A.windowLine || 'Бой';
+          if (A.phase === 'finished') return 'Бой завершён · фиксирую результат';
           return when;
       }
       function paintStatus() {
@@ -27458,18 +28784,6 @@ body.mw-helper-tip-on .simple-tooltip {
               el.appendChild(b);
           }
       }
-      function paintCounters(tickets, canJoin, isQueued) {
-          const parts = [];
-          if (tickets != null) parts.push('🎟 ' + tickets);
-          parts.push(stats.fights + '/50');
-          parts.push('🎁 ' + stats.wins + '/35');
-          if (isQueued) parts.push('в очереди');
-          else if (canJoin) parts.push('открыто');
-          const clock = serverNowLabel();
-          if (clock) parts.push('сервер ' + clock);
-          A.detail = parts.join(' · ');
-          paintStatus();
-      }
       function paintButtons() {
           const start = $('#arena-start');
           const pause = $('#arena-pause');
@@ -27482,16 +28796,7 @@ body.mw-helper-tip-on .simple-tooltip {
           else if (A.run === 'pause' && pause) pause.classList.add('active-pause');
       }
 
-      stratSel.addEventListener('change', () => {
-          if (!STRATS[stratSel.value]) return;
-          cfg.strategy = stratSel.value;
-          saveCfg();
-          A.bag = readBag();
-          const box = $('#mw-arena-modes');
-          if (box) box.dataset.sig = '';
-          paintModes();
-          aLog(STRATS[cfg.strategy].title);
-      });
+      renderStrategies();
 
       const cfgBind = (id, key, type) => {
           const el = $(id);
@@ -27605,7 +28910,8 @@ body.mw-helper-tip-on .simple-tooltip {
               html += '</div>';
           });
           list.innerHTML = html;
-          if (toggle) toggle.textContent = box.style.display === 'none' ? '▶' : '▼';
+          list.style.display = 'none';
+          if (toggle) toggle.textContent = '▶';
       }
 
       paintHistory();
@@ -27634,13 +28940,10 @@ body.mw-helper-tip-on .simple-tooltip {
               aLog(A.run === 'run' ? 'Старт снова включён' : 'Пауза');
           }
       });
+      // Фоновый опрос статистики Арены — работает на любой странице
+      ModuleSessionRegistry.trackInterval('arena', () => { fetchArenaStatistics(); }, 30000, 'stats');
+      restoreWaitingState();
       ModuleSessionRegistry.trackInterval('arena', () => { arenaTick(); }, 400, 'main');
-      const arenaStep = () => {
-          if (A.run === 'idle' && !document.getElementById('mw-arena-panel')) return;
-          arenaTick();
-          A.kickTimer = setTimeout(arenaStep, document.hidden ? 1000 : 500);
-      };
-      A.kickTimer = setTimeout(arenaStep, 500);
       document.addEventListener('visibilitychange', () => {
           if (!document.hidden && isLive()) arenaTick();
       });
