@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI MyWay DeN
 // @namespace    MyWay.Moswar
-// @version      4.1
+// @version      4.2
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -28087,6 +28087,16 @@ if (A.phase === 'registering') {
               // актуальный AJAX-запрос статуса без навигации и без действий в игре.
               if (A.phase === 'waiting_registration') {
                   if (!isLive()) return;
+                  // Если застряли на странице завершённого боя — переходим на страницу персонажа,
+                  // чтобы скрипт мог продолжить цикл (ожидание записи → регистрация → следующий бой)
+                  if (/\/fight\/\d+/.test(location.pathname || '')) {
+                      if (Date.now() - (A.lastPostFightNavAt || 0) > 3000) {
+                          A.lastPostFightNavAt = Date.now();
+                          aLog('Бой завершён, перехожу на страницу персонажа для продолжения цикла');
+                          location.href = '/player/';
+                      }
+                      return;
+                  }
                   const detected = await arenaBackgroundTick();
                   if (detected) return;
                   if (!A._lastFreeLog || Date.now() - A._lastFreeLog > 30000) {
