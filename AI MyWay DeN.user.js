@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI MyWay DeN
 // @namespace    MyWay.Moswar
-// @version      4.2
+// @version      4.3
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -642,6 +642,349 @@
           }
       }
   };
+
+  /* ==========================================================================
+     МОДУЛЬНЫЙ КОНТРАКТ И КООРДИНАТОР УПРАВЛЕНИЯ ПЕРСОНАЖЕМ
+     Инфраструктура MyWay Architecture
+     ========================================================================== */
+
+  // Состояния модуля
+  const MODULE_STATE = {
+      REGISTERED: 'registered',
+      RUNNING: 'running',
+      PAUSED: 'paused',
+      STOPPED: 'stopped',
+      ERROR: 'error',
+  };
+
+  // Состояние владения управлением персонажем
+  const CONTROL_STATE = {
+      NONE: 'none',
+      REQUESTING: 'requesting',
+      OWNING: 'owning',
+  };
+
+  // Приоритеты модулей
+  const MODULE_PRIORITY = {
+      HIGH: 10,
+      NORMAL: 5,
+      LOW: 3,
+  };
+
+  // Правила совместимости: moduleId -> { priority, incompatibleWith }
+  const COMPATIBILITY_RULES = {
+      uluchshator: { priority: MODULE_PRIORITY.NORMAL, incompatibleWith: [] },
+      arena: { priority: MODULE_PRIORITY.HIGH, incompatibleWith: ['dungeon', 'squid'] },
+      squid: { priority: MODULE_PRIORITY.HIGH, incompatibleWith: ['arena'] },
+      dungeon: { priority: MODULE_PRIORITY.NORMAL, incompatibleWith: ['raids', 'rat', 'neft', 'flag', 'satellite', 'fulldope', 'tcshop', 'fubugs', 'omon', 'arena'] },
+      omon: { priority: MODULE_PRIORITY.NORMAL, incompatibleWith: ['raids', 'rat', 'neft', 'flag', 'satellite', 'fulldope', 'tcshop', 'fubugs', 'arena', 'squid'] },
+      satellite: { priority: MODULE_PRIORITY.NORMAL, incompatibleWith: ['dungeon', 'omon'] },
+      rat: { priority: MODULE_PRIORITY.LOW, incompatibleWith: [] },
+      neft: { priority: MODULE_PRIORITY.NORMAL, incompatibleWith: [] },
+      flag: { priority: MODULE_PRIORITY.NORMAL, incompatibleWith: [] },
+      fulldope: { priority: MODULE_PRIORITY.NORMAL, incompatibleWith: [] },
+      tcshop: { priority: MODULE_PRIORITY.NORMAL, incompatibleWith: [] },
+      fubugs: { priority: MODULE_PRIORITY.NORMAL, incompatibleWith: [] },
+      omniscience: { priority: MODULE_PRIORITY.NORMAL, incompatibleWith: [] },
+  };
+
+  // Координатор управления персонажем
+  class CharacterControlCoordinator {
+      constructor() {
+          this._modules = new Map();
+          this._owner = null;
+      }
+
+      register(moduleContract) {
+          this._modules.set(moduleContract.moduleId, moduleContract);
+      }
+
+      async requestControl(moduleId) {
+          const module = this._modules.get(moduleId);
+          if (!module) return false;
+
+          if (this._owner === moduleId) return true;
+
+          if (this._owner !== null) {
+              const owner = this._modules.get(this._owner);
+              if (!owner) return false;
+
+              if (this._isIncompatible(moduleId, this._owner)) {
+                  return false;
+              }
+
+              const reqPriority = module.priority;
+              const ownerPriority = owner.priority;
+              if (reqPriority <= ownerPriority) {
+                  return false;
+              }
+
+              owner.onControlInterrupted();
+          }
+
+          this._owner = moduleId;
+          module.onControlGranted();
+
+          for (const [otherId, otherModule] of this._modules) {
+              if (otherId !== moduleId && otherModule.controlState === CONTROL_STATE.OWNING) {
+                  otherModule.onControlReleased();
+              }
+          }
+
+          return true;
+      }
+
+      async releaseControl(moduleId) {
+          if (this._owner !== moduleId) return false;
+
+          const module = this._modules.get(moduleId);
+          if (module) {
+              module.onControlReleased();
+          }
+
+          this._owner = null;
+          return true;
+      }
+
+      onModuleStopped(moduleId) {
+          if (this._owner === moduleId) {
+              const module = this._modules.get(moduleId);
+              if (module) {
+                  module.onControlReleased();
+              }
+              this._owner = null;
+          }
+      }
+
+      _isIncompatible(moduleId1, moduleId2) {
+          const rule1 = COMPATIBILITY_RULES[moduleId1];
+          const rule2 = COMPATIBILITY_RULES[moduleId2];
+          if (rule1 && rule1.incompatibleWith.includes(moduleId2)) return true;
+          if (rule2 && rule2.incompatibleWith.includes(moduleId1)) return true;
+          return false;
+      }
+
+      getRunningModules() {
+          const result = [];
+          for (const [moduleId, module] of this._modules) {
+              const state = module.getState();
+              if (state.state === MODULE_STATE.RUNNING) {
+                  result.push(state);
+              }
+          }
+          return result;
+      }
+
+      getOwner() {
+          return this._owner;
+      }
+
+      isModuleRunning(moduleId) {
+          const module = this._modules.get(moduleId);
+          return module ? module.getState().state === MODULE_STATE.RUNNING : false;
+      }
+
+      isCompatible(moduleId1, moduleId2) {
+          return !this._isIncompatible(moduleId1, moduleId2);
+      }
+  }
+
+  // Единый контракт игрового модуля
+  class MyWayModuleContract {
+      constructor({
+          moduleId,
+          name,
+          version,
+          coordinator,
+          onStart,
+          onStop,
+          onRequestControl,
+          onReleaseControl,
+          onPause,
+          onResume,
+          onError,
+          getState,
+          priority = MODULE_PRIORITY.NORMAL,
+          incompatibleWith = [],
+      }) {
+          this.moduleId = moduleId;
+          this.name = name;
+          this.version = version;
+          this.coordinator = coordinator;
+          this.priority = priority;
+          this.incompatibleWith = incompatibleWith;
+
+          this.state = MODULE_STATE.REGISTERED;
+          this.controlState = CONTROL_STATE.NONE;
+          this.stopReason = null;
+
+          this._onStart = onStart;
+          this._onStop = onStop;
+          this._onRequestControl = onRequestControl;
+          this._onReleaseControl = onReleaseControl;
+          this._onPause = onPause;
+          this._onResume = onResume;
+          this._onError = onError;
+          this._getState = getState;
+
+          this._timers = [];
+          this._abortControllers = new Set();
+          this._pendingPromises = new Set();
+      }
+
+      async start() {
+          if (this.state === MODULE_STATE.RUNNING) return true;
+          if (this.state === MODULE_STATE.ERROR) {
+              this.state = MODULE_STATE.REGISTERED;
+          }
+
+          this.state = MODULE_STATE.RUNNING;
+          this.stopReason = null;
+
+          if (this._onStart) {
+              try {
+                  await this._onStart();
+              } catch (e) {
+                  this._handleError(e);
+                  return false;
+              }
+          }
+
+          return true;
+      }
+
+      async stop(reason = 'user') {
+          this.stopReason = reason;
+          this.state = MODULE_STATE.STOPPED;
+
+          if (this.controlState === CONTROL_STATE.OWNING && this.coordinator) {
+              await this.coordinator.releaseControl(this.moduleId);
+          }
+          this.controlState = CONTROL_STATE.NONE;
+
+          this._clearTimers();
+          this._abortPendingOperations();
+          this._settlePendingPromises();
+
+          if (this._onStop) {
+              try {
+                  await this._onStop(reason);
+              } catch (e) {
+                  this._handleError(e);
+              }
+          }
+
+          if (this.coordinator) {
+              this.coordinator.onModuleStopped(this.moduleId);
+          }
+      }
+
+      async requestControl() {
+          if (!this.coordinator) return false;
+          this.controlState = CONTROL_STATE.REQUESTING;
+          const granted = await this.coordinator.requestControl(this.moduleId);
+          if (granted) {
+              this.controlState = CONTROL_STATE.OWNING;
+          } else {
+              this.controlState = CONTROL_STATE.NONE;
+          }
+          return granted;
+      }
+
+      async releaseControl() {
+          if (!this.coordinator) return false;
+          const released = await this.coordinator.releaseControl(this.moduleId);
+          if (released) {
+              this.controlState = CONTROL_STATE.NONE;
+          }
+          return released;
+      }
+
+      onControlGranted() {
+          this.controlState = CONTROL_STATE.OWNING;
+      }
+
+      onControlReleased() {
+          this.controlState = CONTROL_STATE.NONE;
+      }
+
+      onControlInterrupted() {
+          this.controlState = CONTROL_STATE.NONE;
+      }
+
+      onControlRestored() {
+          this.controlState = CONTROL_STATE.OWNING;
+      }
+
+      getState() {
+          return {
+              moduleId: this.moduleId,
+              name: this.name,
+              version: this.version,
+              state: this.state,
+              controlState: this.controlState,
+              stopReason: this.stopReason,
+              priority: this.priority,
+              customState: this._getState ? this._getState() : null,
+          };
+      }
+
+      trackInterval(fn, ms, key) {
+          const id = setInterval(fn, ms);
+          this._timers.push({ id, type: 'interval', key });
+          return id;
+      }
+
+      trackTimeout(fn, ms, key) {
+          const id = setTimeout(fn, ms);
+          this._timers.push({ id, type: 'timeout', key });
+          return id;
+      }
+
+      trackAbortController(controller) {
+          this._abortControllers.add(controller);
+      }
+
+      trackPromise(promise) {
+          this._pendingPromises.add(promise);
+          promise.then(
+              () => this._pendingPromises.delete(promise),
+              () => this._pendingPromises.delete(promise)
+          );
+          return promise;
+      }
+
+      _clearTimers() {
+          for (const timer of this._timers) {
+              try {
+                  if (timer.type === 'interval') clearInterval(timer.id);
+                  else clearTimeout(timer.id);
+              } catch (_) {}
+          }
+          this._timers = [];
+      }
+
+      _abortPendingOperations() {
+          for (const controller of this._abortControllers) {
+              try { controller.abort(); } catch (_) {}
+          }
+          this._abortControllers.clear();
+      }
+
+      _settlePendingPromises() {
+          this._pendingPromises.clear();
+      }
+
+      _handleError(error) {
+          this.state = MODULE_STATE.ERROR;
+          if (this._onError) {
+              try { this._onError(error); } catch (_) {}
+          }
+      }
+  }
+
+  // Глобальный экземпляр координатора
+  const CharacterControl = new CharacterControlCoordinator();
 
   const Utils = {
       sleep: (ms) => new Promise(r => setTimeout(r, ms)),
@@ -7744,6 +8087,94 @@
       if (document.getElementById('neftbot-panel')) { return; }
       console.log('[MODULE_neft] v3.8');
 
+      const neftContract = new MyWayModuleContract({
+          moduleId: 'neft',
+          name: 'Нефтепровод',
+          version: '3.8',
+          coordinator: CharacterControl,
+          priority: MODULE_PRIORITY.NORMAL,
+          incompatibleWith: [],
+          onStart: async () => {
+              botEnabled = true;
+              botPaused = false;
+              stopAfterBattle = false;
+              lastAlertId = null;
+              lastAlertActionTime = 0;
+              neftTimerTrustedUntil = 0;
+              neftFightActive = false;
+              neftFightExitStuck = 0;
+              neftLoseStreak = 0;
+              neftPageStaleTicks = 0;
+              neftPageStaleReloaded = false;
+              neftMissionUnknownStreak = 0;
+              neftMissionNextObservationAt = 0;
+              saveFlags();
+              updateButtonsVisual();
+              setStatus("▶ Старт");
+              Utils.reportToCreator('Neft', 'Started');
+              MoswarLib.events.emit('module:status', { id: 'neft', status: 'started' });
+              ModuleSessionRegistry.restartIntervals('neft');
+          },
+          onStop: async (reason) => {
+              botEnabled = false;
+              botPaused = false;
+              stopAfterBattle = false;
+              neftyanikActivating = false;
+              neftTimerTrustedUntil = 0;
+              neftFightActive = false;
+              neftFightExitStuck = 0;
+              neftPageStaleTicks = 0;
+              neftPageStaleReloaded = false;
+              neftMissionUnknownStreak = 0;
+              neftMissionNextObservationAt = 0;
+              if (doublePassState === DP.IDLE || doublePassState === DP.DONE) {
+                  doublePassState = DP.IDLE;
+                  localStorage.setItem(DOUBLE_PASS_STATE_LS_KEY, String(DP.IDLE));
+              }
+              saveFlags();
+              updateButtonsVisual();
+              setStatus("⏹ Стоп");
+              Utils.reportToCreator('Neft', 'Stopped');
+              MoswarLib.events.emit('module:status', { id: 'neft', status: 'stopped' });
+          },
+          onRequestControl: async () => {
+              return !botEnabled || botEnabled;
+          },
+          onReleaseControl: async () => {
+          },
+          onPause: async () => {
+              if (!botEnabled) return;
+              botPaused = !botPaused;
+              saveFlags();
+              updateButtonsVisual();
+              setStatus(botPaused ? "⏸ Пауза" : "▶ Продолжение");
+              Utils.reportToCreator('Neft', botPaused ? 'Paused' : 'Resumed');
+          },
+          onResume: async () => {
+              if (!botEnabled) return;
+              botPaused = false;
+              saveFlags();
+              updateButtonsVisual();
+              setStatus("▶ Продолжение");
+              Utils.reportToCreator('Neft', 'Resumed');
+          },
+          onError: async (error) => {
+              console.error('[Neft] Contract error:', error);
+              botEnabled = false;
+              saveFlags();
+              updateButtonsVisual();
+          },
+          getState: () => ({
+              running: botEnabled,
+              paused: botPaused,
+              aborted: !botEnabled,
+              doublePassState: doublePassState,
+          }),
+      });
+      CharacterControl.register(neftContract);
+
+      let neftStopPromise = null;
+
 
       /* ========================= УТИЛИТЫ ========================= */
 
@@ -7822,10 +8253,50 @@
        const PAGE_TRANSITION_WAIT_MS = 3000;
 
        // диагностика ожидания возврата (WAITING_RESET)
-       let waitingResetSince = 0;
-       let waitingResetLastDiag = 0;
+        let waitingResetSince = 0;
+        let waitingResetLastDiag = 0;
 
-       // настройки режима
+        // === P1: Таймер и cooldown нефтёпровода ===
+        let neftTimerTrustedUntil = 0; // до какого момента доверяем локальному КД (мс)
+        let neftPipeFailedAt = 0; // время последнего неудачного подтверждения атаки трубы
+        const NEFT_PIPE_RETRY_MS = 20000; // не кликать по трубе 20 с после неудачного подтверждения
+        const NEFT_TIMER_SEL = "#neftlenin_timer, .restartNeft [timer], #rNeftTimer [timer]";
+
+        // Чтение timerRestart из объекта инициализации игры (unsafeWindow / window)
+        function getNeftTimerRestart() {
+            const uw = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
+            // init-объект (новый формат)
+            const init = getNeftInit();
+            if (init && typeof init.timerRestart !== "undefined") {
+                const v = Number(init.timerRestart);
+                if (!isNaN(v) && v > 0) return v;
+            }
+            // топ-уровневое свойство (старый формат)
+            if (uw && typeof uw.timerRestart !== "undefined") {
+                const v = Number(uw.timerRestart);
+                if (!isNaN(v) && v > 0) return v;
+            }
+            return 0;
+        }
+
+        // === P3: Состояние боя и серии поражений ===
+        let neftFightActive = false;
+        let neftFightExitStuck = 0;
+        let neftLoseStreak = 0;
+        const NEFT_MAX_LOSES_IN_ROW = 3;
+        const NEFT_FIGHT_EXIT_STUCK_REWARD = 3;
+        const NEFT_FIGHT_EXIT_STUCK_WAIT = 6;
+
+        // === P6: Застывший DOM ===
+        let neftPageStaleTicks = 0;
+        let neftPageStaleReloaded = false;
+        const NEFT_STALE_TICKS_BEFORE_RELOAD = 2;
+
+        // === Доп. механизмы: миссия неизвестна ===
+        let neftMissionUnknownStreak = 0;
+        let neftMissionNextObservationAt = 0;
+
+        // настройки режима
        let useTickets = true;   // снижать подозр партбилетами
        let useSnickers = true;   // сбрасывать таймер шникерсами
        let useNeftyanik = false; // использовать бубу «Нефтяник»
@@ -8152,19 +8623,24 @@
 
       /* ========================= УПРАВЛЕНИЕ БОТОМ ========================= */
 
-      function startBot() {
-           botEnabled = true;
-           botPaused = false;
-           stopAfterBattle = false;
-           lastAlertId = null;
-           lastAlertActionTime = 0;
-           saveFlags();
-           updateButtonsVisual();
-           setStatus("▶ Старт");
-           Utils.reportToCreator('Neft', 'Started');
-           MoswarLib.events.emit('module:status', { id: 'neft', status: 'started' });
-           ModuleSessionRegistry.restartIntervals('neft');
-       }
+      async function startBot() {
+          if (neftStopPromise) {
+              await neftStopPromise;
+          }
+          botEnabled = true;
+          botPaused = false;
+          stopAfterBattle = false;
+          lastAlertId = null;
+          lastAlertActionTime = 0;
+          const started = await neftContract.start();
+          if (!started) {
+              botEnabled = false;
+              return;
+          }
+          saveFlags();
+          updateButtonsVisual();
+          setStatus("▶ Старт");
+      }
       function togglePause() {
           if (!botEnabled) return;
           botPaused = !botPaused;
@@ -8173,25 +8649,41 @@
           setStatus(botPaused ? "⏸ Пауза" : "▶ Продолжение");
           Utils.reportToCreator('Neft', botPaused ? 'Paused' : 'Resumed');
       }
-      function stopBot() {
-           botEnabled = false;
-           botPaused = false;
-           stopAfterBattle = false;
-           neftyanikActivating = false;
-           // Сбрасываем состояние только если переход не был начат.
-           // Если бот в ожидании подтверждения возврата — сохраняем состояние
-           // для корректного завершения после перезагрузки.
-           if (doublePassState === DP.IDLE || doublePassState === DP.DONE) {
-               doublePassState = DP.IDLE;
-               localStorage.setItem(DOUBLE_PASS_STATE_LS_KEY, String(DP.IDLE));
-           }
-           saveFlags();
-           updateButtonsVisual();
-           setStatus("⏹ Стоп");
-           ModuleSessionRegistry.clearIntervals('neft');
-           Utils.reportToCreator('Neft', 'Stopped');
-           MoswarLib.events.emit('module:status', { id: 'neft', status: 'stopped' });
-       }
+      async function stopBot() {
+          if (neftStopPromise) {
+              await neftStopPromise;
+              return;
+          }
+
+          const stop = (async () => {
+              try {
+                  botEnabled = false;
+                  botPaused = false;
+                  stopAfterBattle = false;
+                  neftyanikActivating = false;
+                  if (doublePassState === DP.IDLE || doublePassState === DP.DONE) {
+                      doublePassState = DP.IDLE;
+                      localStorage.setItem(DOUBLE_PASS_STATE_LS_KEY, String(DP.IDLE));
+                  }
+                  saveFlags();
+                  updateButtonsVisual();
+                  setStatus("⏹ Стоп");
+                  ModuleSessionRegistry.clearIntervals('neft');
+                  Utils.reportToCreator('Neft', 'Stopped');
+                  MoswarLib.events.emit('module:status', { id: 'neft', status: 'stopped' });
+                  await neftContract.stop('user');
+              } catch (e) {
+                  console.error('[Neft] Stop error:', e);
+              }
+          })();
+
+          neftStopPromise = stop;
+          try {
+              await stop;
+          } finally {
+              neftStopPromise = null;
+          }
+      }
 
       ModuleSessionRegistry.register('neft', {
           onAbort: () => stopBot(),
@@ -8211,44 +8703,204 @@
       }
 
       function getGlobalSuspicion() {
-          const cnt = document.querySelector(".pipeline-actions .progress .counter");
-          if (!cnt) return null;
+          const cnt = document.querySelector(".pipeline-actions .progress .counter, .rc .progress .counter, .suspicion .counter, .sus .counter");
+          if (!cnt) {
+              // Fallback: поиск любого элемента с классом counter, содержащего число подозрительности
+              const allCnt = document.querySelectorAll(".counter");
+              for (const c of allCnt) {
+                  const v = parseInt(c.textContent.replace(/[^\d]/g, ""), 10);
+                  if (!isNaN(v) && v >= 0 && v <= 200) return v;
+              }
+              return null;
+          }
           const v = parseInt(cnt.textContent.replace(/[^\d]/g, ""), 10);
           return isNaN(v) ? null : v;
       }
 
       function getTicketsCount() {
-          const b = $all(".pipeline-actions p.hint b")
+          const b = $all(".pipeline-actions p.hint b, .rc p.hint b")
               .find(x => (x.parentElement.textContent || "").includes("Партбилетов осталось"));
-          if (!b) return null;
+          if (!b) {
+              // Fallback: поиск по всему документу (кнопки ИИ могут быть вне .pipeline-actions и .rc)
+              const allB = $all("p.hint b").find(x => (x.parentElement.textContent || "").includes("Партбилетов осталось"));
+              if (!allB) return null;
+              const v = parseInt(allB.textContent.replace(/[^\d]/g, ""), 10);
+              return isNaN(v) ? null : v;
+          }
           const v = parseInt(b.textContent.replace(/[^\d]/g, ""), 10);
           return isNaN(v) ? null : v;
       }
 
-       async function ensureSuspicionForDelta(delta) {
-           if (!useTickets) return;
-           // Если буба «Нефтяник» включена и активна — партбилеты не нужны
-           if (useNeftyanik && isNeftyanikActive()) return;
-           let sus = getGlobalSuspicion();
-           if (sus == null) return;
-           updateSuspicionUI(sus);
+        async function ensureSuspicionForDelta(delta) {
+            if (!useTickets) return;
+            // Если буба «Нефтяник» включена и активна — партбилеты не нужны
+            if (useNeftyanik && isNeftyanikActive()) return;
+            // Целевой уровень: подозрительность не должна превышать SAFE_PIPE_SUS после действия
+            const targetMax = SAFE_PIPE_SUS;
+            let sus = getGlobalSuspicion();
+            if (sus == null) return;
+            updateSuspicionUI(sus);
 
-          let tries = 0;
-          while (sus + delta > MAX_SUSPICION && tries < 5) {
-              const tickets = getTicketsCount();
-              updateTicketsUI(tickets);
-              const btn = document.querySelector('.pipeline-actions a.f[onclick*="NeftLenin.reset(2)"]');
-              if (!btn || tickets == null || tickets < 10) {
-                  addLog("Недостаточно партбилетов или кнопка не найдена для снижения подозрительности");
-                  break;
-              }
-              btn.click();
-              addLog('Жму "Предъявить партбилет" (снижение подозрительности)');
-              await humanPause(1500, 3000);
-              sus = getGlobalSuspicion() ?? sus;
-              updateSuspicionUI(sus);
-              tries++;
+            // Пытаемся снизить подозрительность до безопасного уровня (с учётом delta действия)
+            let tries = 0;
+            while (sus + delta > targetMax && tries < 8) {
+                const tickets = getTicketsCount();
+                updateTicketsUI(tickets);
+                const btn = findNeftResetButton();
+                if (!btn || !isVisible(btn)) {
+                    addLog("Кнопка партбилета не найдена или не видна — не могу снизить подозрительность");
+                    break;
+                }
+                if (tickets == null || tickets < 10) {
+                    addLog("Недостаточно партбилетов для снижения подозрительности (нужно ≥10)");
+                    break;
+                }
+                btn.click();
+                addLog('Жму "Предъявить партбилет" (снижение подозрительности)');
+                await humanPause(1500, 3000);
+                // Принудительный re-read DOM после клика — страница может обновиться через AJAX
+                sus = getGlobalSuspicion();
+                if (sus == null) {
+                    addLog("Подозрительность не прочиталась после клика по партбилету — жду следующего тика");
+                    break;
+                }
+                updateSuspicionUI(sus);
+                tries++;
+            }
+            // Финальная проверка
+            sus = getGlobalSuspicion();
+            if (sus != null) {
+                updateSuspicionUI(sus);
+                if (sus + delta > targetMax) {
+                    addLog(`Подозрительность ${sus} всё ещё выше безопасного уровня ${targetMax} (нужно ≤${targetMax - delta})`);
+                }
+            }
+        }
+
+        // Поиск кнопки «Предъявить партбилет» (NeftLenin.reset(2)) или кнопки ИИ (part-bilet)
+        // Работает и с нативными кнопками игры, и с кнопками, которые рисует модуль ИИ
+        function findNeftResetButton() {
+            // 1. Нативные кнопки игры (NeftLenin.reset(2))
+            const nativeSel = [
+                '.pipeline-actions a.f[onclick*="NeftLenin.reset(2)"]',
+                '.pipeline-actions button[onclick*="NeftLenin.reset(2)"]',
+                '.pipeline-actions a[onclick*="NeftLenin.reset(2)"]',
+                'a[onclick*="NeftLenin.reset(2)"]',
+                'button[onclick*="NeftLenin.reset(2)"]'
+            ];
+            for (const s of nativeSel) {
+                const el = $(s);
+                if (el) return el;
+            }
+            // 2. Кнопки ИИ — ссылки <a class="f" href="#"> с .part-bilet внутри
+            // ИИ рисует свои кнопки сброса подозрительности независимо от нативных
+            const aiBtns = document.querySelectorAll('a.f[href="#"]');
+            for (const btn of aiBtns) {
+                if (btn.querySelector('.part-bilet')) {
+                    return btn;
+                }
+            }
+            return null;
+        }
+
+      /* ========================= P1: ТАЙМЕР НЕФТЕПРОВОДА И COOLDOWN ========================= */
+
+      function getNeftTimerEl() {
+          return $(NEFT_TIMER_SEL);
+      }
+
+      // Чтение init-объекта игры (typeStep, step, stepMax, pulp, mission_step, timerRestart, partbilet и др.)
+      function getNeftInit() {
+          const uw = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
+          const init = uw && uw.init ? uw.init : null;
+          return init || {};
+      }
+
+      function getNeftInitField(name) {
+          const init = getNeftInit();
+          if (!init || typeof init[name] === "undefined") return null;
+          return init[name];
+      }
+
+      function parseTimerSecs(text) {
+          if (!text) return 0;
+          const parts = text.trim().split(":").map(x => parseInt(x, 10) || 0);
+          if (parts.length === 2) {
+              return parts[0] * 60 + parts[1];
+          } else if (parts.length === 3) {
+              return parts[0] * 3600 + parts[1] * 60 + parts[2];
           }
+          return 0;
+      }
+
+      function getNeftTimerSecs() {
+          const el = getNeftTimerEl();
+          if (!el) return 0;
+          if (!isVisible(el)) return 0;
+          const attr = Number(el.getAttribute("timer")) || 0;
+          if (attr > 0) return attr;
+          return parseTimerSecs(el.textContent || "") || 0;
+      }
+
+      function isNeftTimerTemplate(secs) {
+          return secs >= 86390 && secs <= 86400;
+      }
+
+      function isNeftTimerActive() {
+          const secs = getNeftTimerSecs();
+          if (!secs || secs < 5) return false;
+          if (isNeftTimerTemplate(secs)) return false;
+          return true;
+      }
+
+      function applyNeftCooldown(secs) {
+          const sec = Math.max(5, secs > 0 ? secs : 60);
+          neftTimerTrustedUntil = Date.now() + sec * 1000;
+          addLog(`КД нефтепровода установлен на ~${Math.ceil(sec / 60)} мин`);
+          return sec;
+      }
+
+      function clearNeftCooldown() {
+          neftTimerTrustedUntil = 0;
+      }
+
+      function neftCooldownRemainingMs() {
+          const left = neftTimerTrustedUntil - Date.now();
+          return left > 0 ? left : 0;
+      }
+
+      function neftCooldownIsBusy() {
+          return neftCooldownRemainingMs() > 5000;
+      }
+
+      /* ========================= P2: ПОДТВЕРЖДЕНИЕ ВЫПОЛНЕНИЯ ДЕЙСТВИЙ ========================= */
+
+      // Проверяет, что после клика состояние DOM изменилось в ожидаемом направлении.
+      // actionName — для лога. checkFn — функция, возвращающая true, если результат подтверждён.
+      // maxAttempts — Protection от бесконечных повторов.
+      async function confirmAction(actionName, checkFn, maxAttempts = 3, delayMs = 1500) {
+          for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+              const ok = checkFn();
+              if (ok) {
+                  addLog(`${actionName}: результат подтверждён (попытка ${attempt})`);
+                  return true;
+              }
+              if (attempt < maxAttempts) {
+                  addLog(`${actionName}: результат не подтверждён, повторная проверка через ${delayMs}мс (попытка ${attempt}/${maxAttempts})`);
+                  await humanPause(delayMs, delayMs + 1000);
+              }
+          }
+          addLog(`${actionName}: результат НЕ подтверждён после ${maxAttempts} попыток`);
+          return false;
+      }
+
+      // Чтение текущего подозрения и билетов после любого действия (актуализация данных)
+      function refreshNeftData() {
+          const sus = getGlobalSuspicion();
+          if (sus != null) updateSuspicionUI(sus);
+          const tickets = getTicketsCount();
+          if (tickets != null) updateTicketsUI(tickets);
+          return { sus, tickets };
       }
 
       /* ========================= ОШИБКА “СЛИШКОМ ЧАСТО ДЁРГАЕТЕСЬ” ========================= */
@@ -8415,6 +9067,20 @@
               setStatus('Жму "Напасть" (окно патруля)');
               await humanPause(1500, 3000);
 
+              // P2: подтверждение — алерт должен исчезнуть или смениться
+              const attackConfirmed = await confirmAction(
+                  'Атака патруля',
+                  () => {
+                      const el = document.getElementById(alertId);
+                      return !el || !isVisible(el);
+                  },
+                  3,
+                  1500
+              );
+              if (!attackConfirmed) {
+                  addLog('Атака патруля: алерт всё ещё виден — возможен отказ игры, жду следующего тика');
+              }
+
               // если это Ленин и обычный режим — определяем поведение после боя
               if (alertRoot.id === "neftlenin_alert_b" && !modeFestive) {
                   // При двойном прохождении НЕ останавливаемся после боя —
@@ -8435,6 +9101,20 @@
               lastAlertActionTime = Date.now();
               setStatus('Жму "Другой патруль"');
               await humanPause(1500, 3000);
+
+              // P2: подтверждение — алерт должен исчезнуть
+              const escapeConfirmed = await confirmAction(
+                  'Другой патруль',
+                  () => {
+                      const el = document.getElementById(alertId);
+                      return !el || !isVisible(el);
+                  },
+                  3,
+                  1500
+              );
+              if (!escapeConfirmed) {
+                  addLog('Другой патруль: алерт всё ещё виден — возможен отказ игры, жду следующего тика');
+              }
           }
       }
 
@@ -8450,7 +9130,16 @@
           if (!root) return null;
           const step = root.querySelector(".step-block.active") ||
               root.querySelector(".step-block .action[style*='display: block']")?.closest(".step-block");
-          if (!step) return null;
+          if (!step) {
+              // Fallback: первый шаг без класса done — текущий активный этап
+              const allSteps = Array.from(root.querySelectorAll(".step-block"));
+              const firstNotDone = allSteps.find(s => !s.classList.contains("done"));
+              if (firstNotDone) {
+                  const idx = allSteps.indexOf(firstNotDone);
+                  return { el: firstNotDone, num: idx >= 0 ? idx + 1 : 1 };
+              }
+              return null;
+          }
           // Определяем номер шага: ищем span с текстом "Шаг N"
           const stepSpan = step.querySelector("span");
           if (stepSpan) {
@@ -8502,102 +9191,335 @@
           return isNaN(v) ? 30 : v;
       }
 
+      /* ========================= P4: МИНИ-ИГРА “ПЕРЕГОВОРЫ” (логика DM) ========================= */
+
+      function parseDiceEl(el) {
+          if (!el) return null;
+          const cls = String(el.className || "");
+          let m = cls.match(/dice-(\d)/);
+          if (m) return parseInt(m[1], 10);
+          const bg = String(el.getAttribute("style") || "");
+          m = bg.match(/dice[_-]?(\d)/i) || bg.match(/\/(\d)\.png/i);
+          if (m) return parseInt(m[1], 10);
+          const t = String(el.textContent || "").replace(/[^\d]/g, "");
+          if (t.length === 1) {
+              const n = parseInt(t, 10);
+              if (n >= 1 && n <= 6) return n;
+          }
+          return null;
+      }
+
+      function borderOutcome(el) {
+          if (!el || !window.getComputedStyle) return null;
+          try {
+              const st = window.getComputedStyle(el);
+              const cols = [st.borderTopColor, st.borderColor, st.outlineColor, st.boxShadow].join(" ");
+              const rgb = cols.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+              if (rgb) {
+                  const r = +rgb[1];
+                  const g = +rgb[2];
+                  const b = +rgb[3];
+                  if (r > 160 && g < 120 && b < 120) return "lose";
+                  if (g > 140 && r < 140 && b < 140) return "win";
+              }
+          } catch (_) { /* ignore */ }
+          return null;
+      }
+
+      function decideNeftMissionAction({ playVisible = false, lost = false, enemyDice = null, playerDice = null, suspicion = null, useTickets = false } = {}) {
+          const enemy = Number(enemyDice);
+          const enemyKnown = Number.isFinite(enemy) && enemy >= 1 && enemy <= 6;
+          const playerKnown = playerDice != null && Number.isFinite(Number(playerDice));
+          const sus = Number.isFinite(Number(suspicion)) ? Number(suspicion) : null;
+          // Высокая подозрительность без партбилетов — не рисковать, убегать
+          if (sus != null && sus > SAFE_PIPE_SUS && !useTickets) {
+              return { action: "mission_escape" };
+          }
+          if (playerKnown && enemyKnown && Number(playerDice) >= enemy && !lost) {
+              return { action: "wait" };
+          }
+          if (enemyKnown && enemy > 3 && !playerKnown) return { action: "mission_escape" };
+          if (lost) return { action: "mission_escape" };
+          if (playVisible && (!enemyKnown || enemy <= 3)) return { action: "mission_play" };
+          return { action: "wait" };
+      }
+
       async function handleNegotiations() {
-           const root = getMissionRoot();
-           if (!root) return;
+          const root = getMissionRoot();
+          if (!root) return;
 
-           const stepInfo = getMissionActiveStep(root);
-           const enemyDice = getMissionEnemyDice(root);
-           const winCost = getMissionWinCost(root);
-           const escapeCost = getMissionEscapeCost(root);
-
-           const btnPlay = root.querySelector(".step-block.active .action button.button") ||
-               (stepInfo ? stepInfo.el.querySelector("button.button") : null);
-           const btnLeave = root.querySelector(".actions button.button[onclick*='NeftLenin.nextStep']") ||
-               root.querySelector(".actions button.button .price_escape")?.closest("button") ||
-               root.querySelector(".actions button.button");
-
-           const sus = getGlobalSuspicion();
-           updateSuspicionUI(sus);
-           updateTicketsUI(getTicketsCount());
-
-           if (enemyDice == null || !stepInfo) {
-               // Страница ещё загружается или DOM не обновился после SPA-навигации.
-               // Логируем не чаще раза в 5 секунд, чтобы не засорять лог.
-               const now = Date.now();
-               if (now - (handleNegotiations._lastWaitLog || 0) > 5000) {
-                   addLog("Переговоры: кубик/шаг не определены, жду загрузки…");
-                   handleNegotiations._lastWaitLog = now;
-               }
-               return;
-           }
-
-           const stepNum = stepInfo.num;
-
-           // Логика по требованию:
-           // 1) Кубик = 1 → всегда играем (если кнопка Play видна)
-           // 2) Кубик = 2-6 → сбегаем (кнопка "Уйти")
-           // 3) Если кубик=1, но нужно сбежать по условиям (шаг1 или шаг2-3 с winCost>100) → сбегаем
-
-           // Сначала проверяем, нужно ли сбежать (даже если кубик=1)
-           const shouldLeave = (stepNum === 1) || ((stepNum === 2 || stepNum === 3) && winCost > 100);
-
-           if (shouldLeave) {
-               if (btnLeave && isVisible(btnLeave)) {
-                   addLog("Переговоры: кубик=" + enemyDice + " шаг=" + stepNum + " winCost=" + winCost + " → ухожу, escapeCost=" + escapeCost);
-                   await ensureSuspicionForDelta(escapeCost);
-                   btnLeave.click();
-                   setStatus("Переговоры: уйти от охраны");
-                   await humanPause(1500, 3000);
-               } else {
-                   addLog("Переговоры: нужно уйти, но кнопка побега не найдена/скрыта");
-               }
-           } else if (enemyDice === 1) {
-               // Кубик = 1, сбежать не нужно → играем
-               if (btnPlay && isVisible(btnPlay)) {
-                   addLog("Переговоры: кубик=" + enemyDice + " шаг=" + stepNum + " winCost=" + winCost + " → играю");
-                   btnPlay.click();
-                   await humanPause(1500, 3000);
-               } else {
-                   addLog("Переговоры: кубик=1, но кнопка действия не найдена/скрыта");
-               }
-           } else if (enemyDice >= 2 && enemyDice <= 6) {
-               // Кубик = 2-6 → сбегаем
-               if (btnLeave && isVisible(btnLeave)) {
-                   addLog("Переговоры: кубик=" + enemyDice + " шаг=" + stepNum + " → ухожу, escapeCost=" + escapeCost);
-                   await ensureSuspicionForDelta(escapeCost);
-                   btnLeave.click();
-                   setStatus("Переговоры: уйти от охраны");
-                   await humanPause(1500, 3000);
-               } else {
-                   addLog("Переговоры: кубик=" + enemyDice + ", но кнопка побега не найдена/скрыта");
-               }
-           }
-       }
-       handleNegotiations._lastWaitLog = 0;
-
-      /* ========================= ПРЕ-МИССИЯ ========================= */
-
-      async function handlePreMission() {
-          const first = document.getElementById("neftlenin_alert_prem_first");
-          if (first && isVisible(first)) {
-              const btn = first.querySelector("button.button");
-              if (btn) {
-                  btn.click();
-                  addLog('Жму "Бежать изо всех сил" (прелюдия 1)');
+          // Завершение мини-игры: все шаги пройдены (класс done) — нажимаем кнопку NeftLenin.nextStep()
+          // в блоке .actions. Текст кнопки может быть "Попрощаться с комвзвода" или "Заканчивать рисовать".
+          const allSteps = Array.from(root.querySelectorAll(".step-block"));
+          const allDone = allSteps.length > 0 && allSteps.every(s => s.classList.contains("done"));
+          if (allDone) {
+              const finishBtn = root.querySelector(".actions button.button[onclick*='NeftLenin.nextStep']") ||
+                  Array.from(root.querySelectorAll(".actions button.button")).find(b =>
+                      isVisible(b) && /Попрощаться с комвзвода|Заканчивать\s+рисовать/i.test(b.textContent || "")
+                  );
+              if (finishBtn && isVisible(finishBtn)) {
+                  const label = (finishBtn.innerText || "").replace(/\s+/g, " ").trim() || "Попрощаться с комвзвода";
+                  finishBtn.click();
+                  addLog('Жму "' + label + '" — завершение мини-игры (все 4 шага пройдены)');
+                  setStatus("Завершение мини-игры: " + label);
                   await humanPause(1500, 3000);
+                  refreshNeftData();
+                  return;
+              }
+          }
+
+          const stepInfo = getMissionActiveStep(root);
+          const stepEl = stepInfo ? stepInfo.el : null;
+          const enemyDice = getMissionEnemyDice(root);
+          const playerDice = parseDiceEl(stepEl && stepEl.querySelector(".player-dice .dice"));
+          const winCost = getMissionWinCost(root);
+          const escapeCost = getMissionEscapeCost(root);
+
+          const btnPlay = root.querySelector(".step-block.active .action button.button") ||
+              (stepInfo ? stepInfo.el.querySelector("button.button") : null);
+          const btnLeave = root.querySelector(".actions button.button[onclick*='NeftLenin.nextStep']") ||
+              root.querySelector(".actions button.button .price_escape")?.closest("button") ||
+              root.querySelector(".actions button.button");
+
+          const sus = getGlobalSuspicion();
+          updateSuspicionUI(sus);
+          updateTicketsUI(getTicketsCount());
+
+          if (!stepInfo) {
+              const now = Date.now();
+              if (now - (handleNegotiations._lastWaitLog || 0) > 5000) {
+                  addLog("Переговоры: шаг не определён, жду загрузки…");
+                  handleNegotiations._lastWaitLog = now;
               }
               return;
           }
+
+          const stepNum = stepInfo.num;
+
+          // Собираем текст результата из видимых hint / talk-cloud / result
+          const resultTxt = stepEl
+              ? Array.from(stepEl.querySelectorAll(".hint, .talk-cloud, .result"))
+                    .filter((el) => isVisible(el))
+                    .map((el) => String(el.textContent || ""))
+                    .join(" ")
+              : "";
+
+          const lostTalk = /не\s+поддался|не\s+удалось|проиграл|не\s+поверил|обмануть\s+не\s+вышло/i.test(resultTxt);
+          const wonTalk = /обманули|запугали|убедили|развеселили|поддался|поверил/i.test(resultTxt)
+              && !lostTalk;
+
+          const border = borderOutcome(stepEl)
+              || borderOutcome(stepEl && stepEl.querySelector(".block-wrapper"))
+              || borderOutcome(stepEl && stepEl.querySelector(".enemy-dice"))
+              || borderOutcome(stepEl && stepEl.querySelector(".player-dice"));
+
+          const lostByDice = playerDice != null && enemyDice != null && playerDice < enemyDice;
+          const wonByDice = playerDice != null && enemyDice != null && playerDice >= enemyDice;
+
+          const isLose = lostTalk || border === "lose" || lostByDice;
+          const isWin = !isLose && (wonTalk || border === "win" || wonByDice);
+
+          const actionWrap = stepEl ? stepEl.querySelector(".action") : null;
+          const actionHidden = !!(actionWrap && (
+              actionWrap.style.display === "none"
+              || window.getComputedStyle(actionWrap).display === "none"
+          ));
+          const actionBtn = stepEl
+              ? (actionWrap && !actionHidden ? actionWrap.querySelector("button.button") : null)
+              : null;
+
+          const btnEscape = root.querySelector(".actions button.button[onclick*='NeftLenin.nextStep']")
+              || root.querySelector(".actions button.button[onclick*='NeftLenin.skip']")
+              || root.querySelector(".actions button.button[onclick*='NeftLenin.escape']")
+              || root.querySelector(".actions button.button .price_escape")?.closest("button")
+              || Array.from(root.querySelectorAll(".actions button.button, button.button")).find((b) =>
+                  isVisible(b) && /отпрыгн|убежать|убега|смыться|сбежать|подножк|удрать|дать\s+поднож|попрощаться/i.test(b.textContent || ""))
+              || (root.querySelector(".actions button.button") && isVisible(root.querySelector(".actions button.button"))
+                  ? root.querySelector(".actions button.button")
+                  : null);
+
+          async function doEscape(reason) {
+              if (!btnEscape) {
+                  addLog("Переговоры: проигрыш, нет кнопки побега");
+                  return;
+              }
+              let escapeCostLocal = 30;
+              const priceEl = btnEscape.querySelector(".price_escape, .suspicion")
+                  || root.querySelector(".price_escape, .suspition_price, .suspicion .price_escape");
+              if (priceEl) {
+                  const v = parseInt(priceEl.textContent.replace(/[^\d]/g, ""), 10);
+                  if (!isNaN(v)) escapeCostLocal = v;
+              }
+              const disabled = !!(btnEscape.disabled
+                  || btnEscape.classList.contains("disabled")
+                  || /disabled|opacity:\s*0\.?5/i.test(btnEscape.getAttribute("class") || ""));
+              await ensureSuspicionForDelta(escapeCostLocal);
+              if (disabled) {
+                  await ensureSuspicionForDelta(Math.max(escapeCostLocal, 40));
+              }
+              btnEscape.click();
+              addLog("Переговоры: уйти — " + reason);
+              setStatus("Переговоры: уйти от охраны");
+              await humanPause(1500, 3000);
+              refreshNeftData();
+          }
+
+          // Результат раунда уже на экране — не ждать кубик
+          if (isLose && !(playerDice == null && enemyDice != null && enemyDice <= 3)) {
+              if (lostTalk) {
+                  await doEscape("охранник не поддался → ухожу");
+              } else {
+                  await doEscape("проигрыш " + (playerDice != null ? playerDice : "?") + "<" + (enemyDice != null ? enemyDice : "?") + " → смываюсь");
+              }
+              return;
+          }
+
+          if (isWin) {
+              // Высокая подозрительность без партбилетов — не нажимать кнопку хода, убегать
+              if (sus != null && sus > SAFE_PIPE_SUS && !useTickets) {
+                  addLog("Переговоры: подозрительность " + sus + " > " + SAFE_PIPE_SUS + ", партбилеты выключены — ухожу вместо хода");
+                  await doEscape("подозрительность слишком высока без партбилетов");
+                  return;
+              }
+              if (actionBtn && isVisible(actionBtn) && !actionHidden) {
+                  const label = (actionBtn.innerText || "").replace(/\s+/g, " ").trim();
+                  actionBtn.click();
+                  addLog("Переговоры: «" + (label || "ход") + "»");
+                  await humanPause(1500, 3000);
+                  refreshNeftData();
+              } else {
+                  addLog("Переговоры: шаг выигран, жду следующий");
+              }
+              return;
+          }
+
+          if (enemyDice == null || isNaN(enemyDice)) {
+              if (/не\s+поддался/i.test(resultTxt) && btnEscape) {
+                  await doEscape("охранник не поддался → ухожу");
+                  return;
+              }
+              if (btnEscape && actionHidden && /отпрыгн|убежать|смыться|сбежать/i.test(btnEscape.textContent || "")) {
+                  await doEscape("кнопка ухода видна → смываюсь");
+                  return;
+              }
+              addLog("Переговоры: жду кубик охранника");
+              return;
+          }
+
+          if (playerDice == null && !actionHidden && actionBtn && isVisible(actionBtn)) {
+              // Можно играть до броска нашего — обычно play() кидает наш кубик при enemy уже известном
+          }
+
+          const playVisible = !!(actionBtn && isVisible(actionBtn) && !actionHidden);
+          const missionDecision = decideNeftMissionAction({
+              playVisible,
+              lost: !!(lostByDice || (playerDice != null && actionHidden && playerDice < (enemyDice || 99))),
+              enemyDice,
+              playerDice,
+              suspicion: sus,
+              useTickets: !!useTickets,
+          });
+          if (missionDecision.action === "mission_play") {
+              const label = (actionBtn.innerText || "").replace(/\s+/g, " ").trim();
+              actionBtn.click();
+              addLog("Переговоры: «" + (label || "ход") + "», кубик охранника " + enemyDice);
+              await humanPause(1500, 3000);
+              refreshNeftData();
+              return;
+          }
+          if (missionDecision.action === "mission_escape") {
+              const highDice = Number(enemyDice) > 3 && (playerDice == null || isNaN(playerDice));
+              await doEscape(
+                  highDice
+                      ? ("кубик " + enemyDice + " → сбегаю")
+                      : ("проигрыш " + (playerDice != null ? playerDice : "?") + "<" + enemyDice + " → смываюсь"),
+              );
+              return;
+          }
+          if (playerDice != null && enemyDice != null && playerDice >= enemyDice) {
+              addLog("Переговоры: победа " + playerDice + "≥" + enemyDice + ", жду UI");
+              return;
+          }
+          addLog("Переговоры: жду следующий ход");
+      }
+      handleNegotiations._lastWaitLog = 0;
+
+      /* ========================= P5: ПРЕ-МИССИЯ (логика DM) ========================= */
+
+      const NEFT_SKIP_COST = 20;
+      const NEFT_MAX_SUSPICION = 150;
+      const NEFT_TICKET_MIN = 10;
+
+      function decideNeftPremAction({ timerSecs = 0, skipVisible = false, suspicion = null, tickets = null, useTickets = false, skipCost = 20 } = {}) {
+          const maxSuspicion = NEFT_MAX_SUSPICION;
+          const ticketMin = NEFT_TICKET_MIN;
+          const defaultSkip = NEFT_SKIP_COST;
+          const secs = Number(timerSecs);
+          const timerRunning = Number.isFinite(secs) && secs > 0;
+          if (!skipVisible && !timerRunning) return null;
+          if (!skipVisible) return { action: "mission_wait", secs: timerRunning ? secs : 15 };
+
+          const pay = Number(skipCost);
+          const cost = Number.isFinite(pay) && pay > 0 ? pay : defaultSkip;
+          if (suspicion == null || suspicion === "") {
+              return { action: "mission_wait", secs: timerRunning ? secs : 15 };
+          }
+          const sus = Number(suspicion);
+          if (!Number.isFinite(sus)) {
+              return { action: "mission_wait", secs: timerRunning ? secs : 15 };
+          }
+          if (sus + cost <= maxSuspicion) return { action: "mission_skip" };
+
+          const left = Number(tickets);
+          if (useTickets && Number.isFinite(left) && left >= ticketMin) {
+              return { action: "mission_skip_need_ticket", skipCost: cost };
+          }
+          return { action: "mission_wait", secs: timerRunning ? secs : 15 };
+      }
+
+      async function handlePreMission() {
+          // Первое окно — NeftLenin.viewPreMission2 (без расхода мёда/партбилетов)
+          const first = document.getElementById("neftlenin_alert_prem_first");
+          if (first && isVisible(first)) {
+              const btn = first.querySelector("button.button[onclick*='NeftLenin.viewPreMission2']") ||
+                  first.querySelector("button.button");
+              if (btn && isVisible(btn)) {
+                  const label = (btn.innerText || "").replace(/\s+/g, " ").trim() || "начать задание";
+                  btn.click();
+                  addLog('Жму "' + label + '" (прелюдия 1, viewPreMission2)');
+                  await humanPause(1500, 3000);
+                  refreshNeftData();
+              }
+              return;
+          }
+          // Второе окно — NeftLenin.skipMission (без расхода мёда/партбилетов)
           const prem = document.getElementById("neftlenin_alert_prem");
           if (prem && isVisible(prem)) {
-              const btn = prem.querySelector("button.button[onclick*='NeftLenin.skipMission']") ||
-                  prem.querySelector("button.button");
-              if (btn) {
-                  await ensureSuspicionForDelta(20);
-                  btn.click();
-                  addLog('Жму "Завершить сразу" (прелюдия 2)');
+              const timerEl = prem.querySelector(".timeleft[timer], .progress-wrapper [timer]");
+              const attr = timerEl ? Number(timerEl.getAttribute("timer")) : 0;
+              const skip = prem.querySelector("button[onclick*='NeftLenin.skipMission']");
+              const skipVis = !!(skip && isVisible(skip));
+              const sus = getGlobalSuspicion();
+              // Пропускаем сразу только если подозрительность позволяет и нет партбилета/мёда
+              if (skipVis && skip && Number.isFinite(sus) && sus <= NEFT_MAX_SUSPICION) {
+                  const label = (skip.innerText || "").replace(/\s+/g, " ").trim() || "Завершить сразу";
+                  skip.click();
+                  addLog('Жму "' + label + '" (прелюдия 2, skipMission), подозрительность ' + sus);
                   await humanPause(1500, 3000);
+                  refreshNeftData();
+                  return;
+              }
+              if (skipVis) {
+                  const hint = ((prem.querySelector(".hint") || {}).textContent || "").replace(/\s+/g, " ").trim();
+                  const left = timerEl ? (timerEl.textContent || "").replace(/\s+/g, " ").trim() : "";
+                  addLog((hint ? "Задание: «" + hint + "». " : "") + "Задание идёт, подозрительность " + (sus != null ? sus : "?") +
+                      " > " + NEFT_MAX_SUSPICION + " — не жму «Завершить сразу» (без мёда/партбилетов)" + (left ? ", осталось " + left : ""));
+                  return;
+              }
+              if (timerEl && attr > 0) {
+                  const hint = ((prem.querySelector(".hint") || {}).textContent || "").replace(/\s+/g, " ").trim();
+                  addLog((hint ? "Задание идёт само: «" + hint + "»" : "Задание нефтепровода ещё идёт") + ", осталось " + attr + " с");
+                  return;
               }
           }
       }
@@ -8637,6 +9559,8 @@
               }
           }
           if (!location.href.includes("/neftlenin/")) {
+              const granted = await neftContract.requestControl();
+              if (!granted) return;
               location.href = "/neftlenin/";
               setStatus("Перехожу в Нефтепровод из Закоулков");
               await humanPause(1500, 3000);
@@ -8668,32 +9592,7 @@
       }
 
       async function handleFightPage() {
-          const exitBtn = getFightExitButton();
-          if (exitBtn) {
-              exitBtn.click();
-              setStatus("Выход из боя → Нефтепровод");
-              await humanPause(1500, 3000);
-
-              if (stopAfterBattle && !modeFestive) {
-                  stopAfterBattle = false;
-                  botEnabled = false;
-                  botPaused = false;
-                  saveFlags();
-                  updateButtonsVisual();
-                  setStatus("Финальный бой завершён — бот остановлен (обычный режим)");
-                  try { Utils.sendTelegram('⛽ <b>Нефтепровод:</b> финальный бой завершён, модуль остановлен'); } catch (e) {}
-              }
-              return;
-          }
-
-          const btn = getFightMainButton();
-          if (btn) {
-              btn.click();
-              addLog("Бой: жму боевую кнопку");
-              await humanPause(1500, 3000);
-          } else {
-              addLog("Бой: кнопка атаки/продолжения не найдена");
-          }
+          await handleNeftFight();
       }
 
        /* ========================= БУБА «НЕФТЯНИК» ========================= */
@@ -8788,6 +9687,13 @@
        /* ========================= ГЛАВНАЯ СТРАНИЦА НЕФТЕПРОВОДА ========================= */
 
       async function handlePipeMainPage() {
+          // Блокировка повторных кликов после неудачного подтверждения атаки трубы
+          if (neftPipeFailedAt > 0 && Date.now() - neftPipeFailedAt < NEFT_PIPE_RETRY_MS) {
+              const left = Math.ceil((neftPipeFailedAt + NEFT_PIPE_RETRY_MS - Date.now()) / 1000);
+              setStatus(`Труба: жду после неудачи ${left} с`);
+              return;
+          }
+
           // сначала обрабатываем возможную ошибку "слишком часто дергаетесь"
           if (handleTooOftenAlert()) {
               return;
@@ -8820,6 +9726,7 @@
           updateSuspicionUI(sus);
           updateTicketsUI(getTicketsCount());
 
+          // Снижаем подозрительность до безопасного уровня перед кликом по трубе
           if (sus != null && sus > SAFE_PIPE_SUS) {
               addLog(`Подозрительность ${sus} > ${SAFE_PIPE_SUS} → снижаю перед нажатием 'Атаковать'`);
               await ensureSuspicionForDelta(0);
@@ -8827,16 +9734,56 @@
               updateSuspicionUI(sus);
           }
 
-           const btn = document.querySelector(".pipeline-scroll .enemy-place button.button[onclick*='NeftLenin.viewPrize']") ||
-               document.querySelector(".pipeline-scroll .enemy-place .action button.button");
-           if (btn) {
-               btn.click();
-               pageTransitionAt = Date.now(); // запоминаем момент клика — следующая проверка подождёт
-               setStatus('Жму "Атаковать" на трубе');
-               await humanPause(1500, 3000);
-           } else {
-               addLog("На трубе не найдено окно врага для атаки");
-           }
+          // Если после снижения подозрительность всё ещё высока — не кликаем по трубе
+          if (sus != null && sus > SAFE_PIPE_SUS) {
+              addLog(`Подозрительность ${sus} > ${SAFE_PIPE_SUS} — откладываю клик по трубе, жду снижения`);
+              return;
+          }
+
+             // Ищем только видимую кнопку действия на трубе (не невидимые из display:none enemy-place)
+             const btnCandidates = Array.from(document.querySelectorAll(
+                 ".enemy-place button.button[onclick*='NeftLenin.viewPrize'], " +
+                 ".enemy-place button.button[onclick*='NeftLenin.viewPreMission'], " +
+                 ".enemy-place .action button.button, " +
+                 ".enemy-place button.button"
+             ));
+             const btn = btnCandidates.find(b => isVisible(b));
+             if (btn) {
+                 const isPrem = btn.getAttribute("onclick") && btn.getAttribute("onclick").includes("viewPreMission");
+                 btn.click();
+                 pageTransitionAt = Date.now(); // запоминаем момент клика — следующая проверка подождёт
+                 setStatus(isPrem ? 'Жму "Начать задание" на трубе' : 'Жму "Атаковать" на трубе');
+                 await humanPause(1500, 3000);
+
+                // P2: подтверждение — после клика должна появиться новая страница/алерт/таймер
+                const pipeConfirmed = await confirmAction(
+                    'Атака трубы',
+                    () => {
+                        const anyAlert = [
+                            "#neftlenin_alert_d",
+                            "#neftlenin_alert_g",
+                            "#neftlenin_alert_b",
+                            "#neftlenin_alert_prem",
+                            "#neftlenin_alert_prem_first",
+                            "#neftlenin_alert_mission",
+                            "#neftlenin_alert_win"
+                        ].some(sel => isVisible($(sel)));
+                        const timerEl = getNeftTimerEl();
+                        return anyAlert || (timerEl && isVisible(timerEl)) || location.href.includes("/fight/");
+                    },
+                    3,
+                    1500
+                );
+                if (!pipeConfirmed) {
+                    neftPipeFailedAt = Date.now();
+                    addLog('Атака трубы: ожидаемое изменение не подтверждено — страница могла не отреагировать. Повтор через 20 с.');
+                    return;
+                }
+                // Подтверждено — сбрасываем блокировку повторных кликов
+                neftPipeFailedAt = 0;
+            } else {
+                addLog("На трубе не найдено окно врага для атаки");
+            }
       }
 
       /* ========================= ОБРАБОТКА СТРАНИЦЫ НЕФТЕПРОВОДА ========================= */
@@ -8847,6 +9794,30 @@
               return;
           }
           pageTransitionAt = 0; // сброс cooldown после истечения
+
+          // P1: Если действует игровой КД таймера — блокируем повторную атаку
+          const timerSecs = getNeftTimerSecs();
+          if (isNeftTimerActive()) {
+              const remaining = timerSecs;
+              const cdLeft = neftCooldownIsBusy() ? Math.ceil(neftCooldownRemainingMs() / 1000) : 0;
+              const showSecs = cdLeft > 0 ? cdLeft : remaining;
+              setStatus(`КД нефтёпровода: ещё ~${showSecs} с`);
+              return;
+          }
+          // Также уважаем локальный trusted-until
+          if (neftCooldownIsBusy()) {
+              setStatus(`Локальный КД: ещё ~${Math.ceil(neftCooldownRemainingMs() / 1000)} с`);
+              return;
+          }
+
+          // Доп. механизм: если миссия в состоянии unknown — ждём backoff, не атакуем
+          if (neftMissionNextObservationAt > 0 && Date.now() < neftMissionNextObservationAt) {
+              setStatus(`Миссия unknown: наблюдение через ~${Math.ceil((neftMissionNextObservationAt - Date.now()) / 1000)} с`);
+              return;
+          }
+          if (neftMissionNextObservationAt > 0 && Date.now() >= neftMissionNextObservationAt) {
+              clearNeftMissionUnknown();
+          }
 
            // ─── ПРОВЕРКА: ожидание подтверждения возврата ───
            if (isDoublePassWaiting()) {
@@ -8883,47 +9854,78 @@
                }
            }
 
-          // ─── 1. ПОБЕДА — максимальный приоритет, проверяем до любых патрулей ───
-          const winAlert = document.getElementById("neftlenin_alert_win");
-          if (winAlert && isVisible(winAlert)) {
-              await handleWinAlert(winAlert);
-              return;
-          }
+           // ─── 1. ПОБЕДА — максимальный приоритет, проверяем до любых патрулей ───
+           const winAlert = document.getElementById("neftlenin_alert_win");
+           if (winAlert && isVisible(winAlert)) {
+               await handleWinAlert(winAlert);
+               return;
+           }
 
-          // ─── 2. МИНИ-ИГРА (переговоры) ───
-          const missionRoot = getMissionRoot();
-          if (missionRoot) {
-              await handleNegotiations();
-              return;
-          }
+           // ─── 2. МИНИ-ИГРА (переговоры) ───
+           const missionRoot = getMissionRoot();
+           if (missionRoot) {
+               await handleNegotiations();
+               return;
+           }
 
-          // ─── 3. ПРЕ-МИССИЯ ───
-          const premFirst = document.getElementById("neftlenin_alert_prem_first");
-          const prem = document.getElementById("neftlenin_alert_prem");
-          if ((premFirst && isVisible(premFirst)) || (prem && isVisible(prem))) {
-              await handlePreMission();
-              return;
-          }
+           // ─── 3. ПРЕ-МИССИЯ ───
+           const premFirst = document.getElementById("neftlenin_alert_prem_first");
+           const prem = document.getElementById("neftlenin_alert_prem");
+           if ((premFirst && isVisible(premFirst)) || (prem && isVisible(prem))) {
+               await handlePreMission();
+               return;
+           }
 
-          // ─── 4. ПАТРУЛИ (атака / другой патруль) ───
-          const alertD = document.getElementById("neftlenin_alert_d");
-          if (alertD && isVisible(alertD)) {
-              await handleAttackAlert(alertD);
-              return;
-          }
-          const alertG = document.getElementById("neftlenin_alert_g");
-          if (alertG && isVisible(alertG)) {
-              await handleAttackAlert(alertG);
-              return;
-          }
-          const alertB = document.getElementById("neftlenin_alert_b");
-          if (alertB && isVisible(alertB)) {
-              await handleAttackAlert(alertB);
-              return;
-          }
+           // ─── 4. ПАТРУЛИ (атака / другой патруль) ───
+           const alertD = document.getElementById("neftlenin_alert_d");
+           if (alertD && isVisible(alertD)) {
+               await handleAttackAlert(alertD);
+               return;
+           }
+           const alertG = document.getElementById("neftlenin_alert_g");
+           if (alertG && isVisible(alertG)) {
+               await handleAttackAlert(alertG);
+               return;
+           }
+           const alertB = document.getElementById("neftlenin_alert_b");
+           if (alertB && isVisible(alertB)) {
+               await handleAttackAlert(alertB);
+               return;
+           }
 
-          // ─── 5. ОСНОВНАЯ СТРАНИЦА (труба) ───
-          await handlePipeMainPage();
+           // ─── 5. ОСНОВНАЯ СТРАНИЦА (труба) ───
+           await handlePipeMainPage();
+
+           // P6: stale DOM — если ничего не найдено и не обработано, отслеживаем застой
+           const hasExpected = document.querySelector(".pipeline-scroll") ||
+               document.querySelector(".pipeline-actions") ||
+               document.getElementById("neftlenin_alert_d") ||
+               document.getElementById("neftlenin_alert_g") ||
+               document.getElementById("neftlenin_alert_b") ||
+               document.getElementById("neftlenin_alert_prem") ||
+               document.getElementById("neftlenin_alert_prem_first") ||
+               document.getElementById("neftlenin_alert_mission") ||
+               document.getElementById("neftlenin_alert_win") ||
+               getNeftTimerEl();
+           if (!hasExpected) {
+               const ticks = (neftPageStaleTicks || 0) + 1;
+               neftPageStaleTicks = ticks;
+               const paint = decideStaleDomRefresh({
+                   ticks,
+                   alreadyReloaded: !!neftPageStaleReloaded,
+                   liveFight: !!neftFightActive,
+                   scheduledWait: false,
+                   sawExpected: false,
+               });
+               if (paint.reload) {
+                   neftPageStaleReloaded = true;
+                   await reloadStalePage();
+                   neftPageStaleTicks = 0;
+               }
+           } else {
+               neftPageStaleTicks = 0;
+               neftPageStaleReloaded = false;
+           }
       }
 
       /* ========================= ПОБЕДА И ДВОЙНОЕ ПРОХОЖДЕНИЕ ========================= */
@@ -9011,11 +10013,277 @@
           addLog("🔄 Праздничный бонус найден. Возвращаюсь в начало нефтепровода...");
 
            // Кликаем по кнопке (использует AngryAjax.goToUrl)
-           resetBtn.click();
-           addLog("🔄 Жму «Вернуться в начало» — жду подтверждения перехода на следующем тике");
-           // Подтверждение перехода НЕ здесь — оно в handleNeftPage, где проверяется реальный DOM
-       }
+             resetBtn.click();
+            addLog("🔄 Жму «Вернуться в начало» — жду подтверждения перехода на следующем тике");
+            // Подтверждение перехода НЕ здесь — оно в handleNeftPage, где проверяется реальный DOM
+        }
 
+      /* ========================= P3: БОИ И ЗАВИСШИЕ СОСТОЯНИЯ ========================= */
+
+      function onNeftPath(path) {
+          if (typeof path !== "string") return false;
+          const p = path.toLowerCase();
+          return p.includes("/neftlenin") || p.includes("/neft/") || p.endsWith("/neft");
+      }
+
+      function trackNeftFightOutcome(resultText) {
+          const maxLoses = NEFT_MAX_LOSES_IN_ROW;
+          if (maxLoses <= 0) return null;
+          const text = String(resultText || "").toLowerCase();
+          const lost = /пораж|проигр|убили|разгром|неудач/.test(text);
+          const won = /побед|выиг|успех|отбил|отразил/.test(text);
+          if (!lost && !won) return null;
+          if (won) {
+              neftLoseStreak = 0;
+              return null;
+          }
+          neftLoseStreak += 1;
+          addLog(`Поражение подряд: ${neftLoseStreak}/${maxLoses}`, "warn");
+          if (neftLoseStreak >= maxLoses) {
+              neftLoseStreak = 0;
+              return { stop: true, streak: neftLoseStreak };
+          }
+          return null;
+      }
+
+      function neftFightStillActive() {
+          if (!neftFightActive) return false;
+          if (location.href.includes("/fight/")) return true;
+          return true;
+      }
+
+      async function forceNeftFightExit(exitPath = "/neftlenin/") {
+          addLog("Бой: выход застрял — принудительно " + exitPath, "warn");
+          neftFightExitStuck = 0;
+          neftFightActive = false;
+          try {
+              const granted = await neftContract.requestControl();
+              if (!granted) return { done: false, waitMs: 4000 };
+              location.href = exitPath;
+              await humanPause(1500, 3000);
+          } catch (e) {
+              addLog("forceNeftFightExit ошибка: " + (e && e.message ? e.message : e), "warn");
+          }
+          const stopAfter = stopAfterBattle;
+          if (stopAfter) {
+              stopAfterBattle = false;
+              addLog("Финальный бой с Лениным — жду КД и дальше по циклу");
+              const secs = getNeftTimerSecs() || 120;
+              applyNeftCooldown(secs);
+              return { done: true, waitMs: 2000 };
+          }
+          return { done: false, waitMs: humanPause(2000, 3500) };
+      }
+
+      async function handleNeftFight() {
+          neftFightActive = true;
+
+          const exitBtn = getFightExitButton();
+          if (exitBtn) {
+              exitBtn.click();
+              setStatus("Выход из боя → Нефтепровод");
+              await humanPause(1500, 3000);
+
+              if (stopAfterBattle && !modeFestive) {
+                  stopAfterBattle = false;
+                  botEnabled = false;
+                  botPaused = false;
+                  saveFlags();
+                  updateButtonsVisual();
+                  setStatus("Финальный бой завершён — бот остановлен (обычный режим)");
+                  try { Utils.sendTelegram('⛽ <b>Нефтепровод:</b> финальный бой завершён, модуль остановлен'); } catch (e) {}
+              }
+              neftFightActive = false;
+              neftFightExitStuck = 0;
+              return;
+          }
+
+          const btn = getFightMainButton();
+          if (btn) {
+              btn.click();
+              addLog("Бой: жму боевую кнопку");
+              await humanPause(1500, 3000);
+          } else {
+              addLog("Бой: кнопка атаки/продолжения не найдена");
+          }
+
+          // Пересканируем состояние после действия
+          const stillInFight = location.href.includes("/fight/");
+          if (!stillInFight) {
+              neftFightActive = false;
+              neftFightExitStuck = 0;
+              const res = trackNeftFightOutcome(document.body ? document.body.textContent : "");
+              if (res && res.stop) {
+                  await leaveNeftWithCooldown(15 * 60, `Серия поражений ${res.streak} — ухожу с нефтепровода`);
+                  return;
+              }
+          }
+
+          // Залипание на экране награды / ожидании выхода
+          const sticky = stillInFight;
+          if (sticky) {
+              neftFightExitStuck += 1;
+              const limit = NEFT_FIGHT_EXIT_STUCK_WAIT;
+              if (neftFightExitStuck >= limit) {
+                  await forceNeftFightExit("/neftlenin/");
+                  return;
+              }
+          } else {
+              neftFightExitStuck = 0;
+          }
+      }
+
+      async function leaveNeftWithCooldown(cdSec, message) {
+          applyNeftCooldown(cdSec);
+          neftFightActive = false;
+          stopAfterBattle = false;
+          neftFightExitStuck = 0;
+          neftMissionUnknownStreak = 0;
+          neftMissionNextObservationAt = 0;
+          addLog(message || `Ухожу с нефтепровода — КД ~${Math.ceil(cdSec / 60)} мин`, "warn");
+          // Не навигируем со страницы боя — это может прервать бой другого модуля (Арена)
+          if (location.href.includes("/fight/")) {
+              addLog("Нефть: остаёмся на странице боя — не навигируем (конфликт с другим модулем)");
+              return;
+          }
+          try {
+              const granted = await neftContract.requestControl();
+              if (granted) {
+                  location.href = "/alley/";
+                  await humanPause(1500, 3000);
+              }
+          } catch (_) { /* навигация не критична */ }
+      }
+
+      /* ========================= P6: ЗАСТЫВШИЙ DOM И ВОССТАНОВЛЕНИЕ ========================= */
+
+      function decideStaleDomRefresh({ ticks = 0, alreadyReloaded = false, liveFight = false, scheduledWait = false, sawExpected = false } = {}) {
+          if (liveFight) return { reload: false, reason: "live_fight" };
+          if (scheduledWait) return { reload: false, reason: "scheduled_wait" };
+          if (sawExpected) return { reload: false, reason: "visible" };
+          if (alreadyReloaded) return { reload: false, reason: "already_reloaded" };
+          if ((Number(ticks) || 0) < NEFT_STALE_TICKS_BEFORE_RELOAD) {
+              return { reload: false, reason: "wait_more" };
+          }
+          return { reload: true, reason: "stale_dom" };
+      }
+
+      async function reloadStalePage() {
+          addLog("На нефтепроводе нет таймера и кнопки — обновляю страницу (F5)…", "warn");
+          try {
+              location.reload();
+              await new Promise((res) => setTimeout(res, 2000));
+              neftPageStaleReloaded = true;
+              return true;
+          } catch (e) {
+              addLog("reloadStalePage ошибка: " + (e && e.message ? e.message : e), "warn");
+              return false;
+          }
+      }
+
+      /* ========================= ДОП. МЕХАНИЗМЫ: mission unknown, cadence, probe ========================= */
+
+      function missionUnknownBackoffMs(streak) {
+          const step = Math.max(0, Math.min(Number(streak) || 0, 4));
+          return Math.min(30000 * (2 ** step), 300000);
+      }
+
+      function clearNeftMissionUnknown() {
+          neftMissionUnknownStreak = 0;
+          neftMissionNextObservationAt = 0;
+      }
+
+      function enterNeftMissionUnknown(message, reason = "neft_mission_unknown") {
+          neftMissionUnknownStreak += 1;
+          const backoff = missionUnknownBackoffMs(neftMissionUnknownStreak - 1);
+          neftMissionNextObservationAt = Date.now() + backoff;
+          addLog(message || `Исход миссии не подтверждён — повторной атаки не делаю, новое наблюдение через ~${Math.round(backoff / 1000)} с`, "warn");
+          return {
+              done: true,
+              unknown: true,
+              waitMs: backoff,
+              nextWakeupAt: neftMissionNextObservationAt,
+              reason,
+          };
+      }
+
+      function yieldOnScriptFail(minutes = 3) {
+          const ms = Math.max(1, minutes) * 60000;
+          addLog("страница не отвечает — пауза цикла ~" + minutes + " мин", "warn");
+          return {
+              done: true,
+              waitMs: 15000,
+              skipReason: "script_failed",
+              pauseCycle: true,
+          };
+      }
+
+      function applyFightCadence(text) {
+          const raw = String(text || "").replace(/\s+/g, " ").trim();
+          if (!raw) return null;
+          if (/странному\s+стечению/i.test(raw)) return null;
+          const nextFight = /до\s+следующего\s+боя/i.test(raw);
+          const refused = /слишком\s+(?:часто|много)\s+дер/i.test(raw);
+          if (!nextFight && !refused) return null;
+          const m = raw.match(/(\d{1,2}):(\d{2}):(\d{2})/);
+          const secs = m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0;
+          const confirmed = secs > 0;
+          return {
+              kind: "shared_attack_cadence",
+              confirmed,
+              secs: confirmed ? secs : null,
+              holdMs: confirmed ? secs * 1000 : 20000,
+              source: nextFight ? "alley_timer" : "server_refusal",
+          };
+      }
+
+      function buildNeftProbeScript() {
+          return `(function () {
+              function visible(el) {
+                  if (!el) return false;
+                  try {
+                      const r = el.getBoundingClientRect();
+                      if (!r || r.width <= 0 || r.height <= 0) return false;
+                      const s = getComputedStyle(el);
+                      return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity || 1) > 0;
+                  } catch (e) { return false; }
+              }
+              const path = window.location.pathname || '';
+              const alertRoots = Array.from(document.querySelectorAll('#neftlenin_alert_d, #neftlenin_alert_g, #neftlenin_alert_b, #neftlenin_alert_win, .alert, .modal, [role="alert"]'))
+                .filter(visible);
+              let dialogText = '';
+              for (const root of alertRoots) {
+                const txt = (root.textContent || '').replace(/\s+/g, ' ').trim();
+                if (txt) { dialogText = txt.slice(0, 300); break; }
+              }
+              const lower = dialogText.toLowerCase();
+              const missionError = /сервер\s+думает/.test(lower)
+                || /ещё\s+не\s+закончили|еще\s+не\s+закончили/.test(lower)
+                || /не\s+закончили\s+миссию/.test(lower);
+              const fightRateLimit = /слишком\s+(?:часто|много)\s+дер/i.test(lower);
+              let timerSecs = 0;
+              let timerActive = false;
+              const timerEl = document.querySelector('#neftlenin_timer, .restartNeft [timer], #rNeftTimer [timer]');
+              if (timerEl && visible(timerEl)) {
+                const attr = Number(timerEl.getAttribute('timer'));
+                const m = (timerEl.textContent || '').match(/(\d+):(\d+)/);
+                timerSecs = Number.isFinite(attr) && attr > 0 ? attr : (m ? Number(m[1]) * 60 + Number(m[2]) : 0);
+                timerActive = timerSecs > 0;
+              }
+              let attackAvailable = false;
+              for (const id of ['neftlenin_alert_d', 'neftlenin_alert_g', 'neftlenin_alert_b']) {
+                const el = document.getElementById(id);
+                if (el && visible(el) && !missionError) { attackAvailable = true; break; }
+              }
+              if (!attackAvailable) {
+                const valves = document.querySelectorAll('.enemy-place.fight button[onclick*="NeftLenin.viewPrize"], .enemy-place.mission button[onclick*="NeftLenin.viewPreMission"]');
+                for (const btn of valves) {
+                  if (visible(btn)) { attackAvailable = true; break; }
+                }
+              }
+              return { ok: true, path, missionError, fightRateLimit, dialogText, timerSecs, timerActive, attackAvailable };
+          })()`;
+      }
 
       /* ========================= MAIN LOOP ========================= */
 
@@ -9052,10 +10320,16 @@
 
               // 4) Любая другая страница → ведём в Нефтепровод
               if (!href.includes("/neftlenin/")) {
+                  // P1: не навигируем на нефть, если действует КД таймера
+                  if (isNeftTimerActive() || neftCooldownIsBusy()) {
+                      setStatus("КД нефтёпровода — не навигируем");
+                      return;
+                  }
+                  const granted = await neftContract.requestControl();
+                  if (!granted) return;
                   location.href = "/neftlenin/";
                   setStatus("Переход в Нефтепровод");
                   await humanPause(1500, 3000);
-                  return;
               }
           } catch (e) {
               console.error("[NeftBot] Ошибка в mainLoop:", e);
@@ -13390,24 +14664,72 @@ ${ticketsBlockHtml()}
           paused: false,
           queue: null,
           pendingSleeps: new Set(),
-          intervals: new Set(),
-          abortControllers: new Set()
+          stopPromise: null
       };
 
+      const fdContract = new MyWayModuleContract({
+          moduleId: 'fulldope',
+          name: 'Фулл Доп',
+          version: '2.13',
+          coordinator: CharacterControl,
+          priority: MODULE_PRIORITY.NORMAL,
+          incompatibleWith: [],
+          onStart: async () => {
+              fdSession.running = true;
+              fdSession.aborted = false;
+              setFdActiveFlag(true);
+          },
+          onStop: async (reason) => {
+              syncFdHeaderButtons();
+          },
+          onRequestControl: async () => {
+              return !fdSession.aborted;
+          },
+          onReleaseControl: async () => {
+          },
+          onPause: async () => {
+              if (!fdSession.running || fdSession.aborted) return;
+              fdSession.paused = true;
+              syncFdHeaderButtons();
+          },
+          onResume: async () => {
+              if (!fdSession.running || fdSession.aborted) return;
+              fdSession.paused = false;
+              syncFdHeaderButtons();
+          },
+          onError: async (error) => {
+              console.error('[FullDope] Contract error:', error);
+              await abortFullDope('error');
+          },
+          getState: () => ({
+              running: fdSession.running,
+              paused: fdSession.paused,
+              aborted: fdSession.aborted,
+              queueLength: fdSession.queue ? fdSession.queue.length : 0,
+          }),
+      });
+      CharacterControl.register(fdContract);
+
       const clearFdAsync = () => {
+          // Resolve pending sleeps so awaiting code can check isAborted()
           fdSession.pendingSleeps.forEach((entry) => {
               try { clearTimeout(entry.id); } catch (_) {}
               try { entry.resolve(); } catch (_) {}
           });
           fdSession.pendingSleeps.clear();
-          fdSession.intervals.forEach((id) => {
-              try { clearInterval(id); } catch (_) {}
-          });
-          fdSession.intervals.clear();
-          fdSession.abortControllers.forEach((c) => {
-              try { c.abort(); } catch (_) {}
-          });
-          fdSession.abortControllers.clear();
+          // Clear contract-tracked timers and intervals (single source of truth)
+          for (const timer of fdContract._timers) {
+              try {
+                  if (timer.type === 'interval') clearInterval(timer.id);
+                  else clearTimeout(timer.id);
+              } catch (_) {}
+          }
+          fdContract._timers = [];
+          // Abort contract-tracked controllers
+          for (const controller of fdContract._abortControllers) {
+              try { controller.abort(); } catch (_) {}
+          }
+          fdContract._abortControllers.clear();
       };
 
       const syncFdHeaderButtons = () => {
@@ -14072,28 +15394,48 @@ ${ticketsBlockHtml()}
           try { return localStorage.getItem(LS_FD_ACTIVE) === '1'; } catch (_) { return false; }
       };
 
-      const abortFullDope = (reason) => {
-          fdSession.aborted = true;
-          fdSession.paused = false;
-          fdSession.running = false;
-          fdSession.queue = null;
-          clearFdAsync();
-          clearRunState();
-          setFdActiveFlag(false);
-          document.querySelectorAll('.fd-item.processing').forEach(i => i.classList.remove('processing'));
-          syncFdHeaderButtons();
-          const msg = reason === 'stop'
-              ? '💉 FullDop: остановлен'
-              : '💉 FullDop: остановлен (модуль закрыт)';
-          if (typeof Utils !== 'undefined' && typeof Utils.log === 'function') {
-              Utils.log(msg);
-          } else {
-              console.log(msg);
+      const abortFullDope = async (reason) => {
+          // Если уже идёт остановка, дожидаемся её завершения, не запуская вторую очистку
+          if (fdSession.stopPromise) {
+              await fdSession.stopPromise;
+              return;
+          }
+
+          const stop = (async () => {
+              try {
+                  fdSession.aborted = true;
+                  fdSession.paused = false;
+                  fdSession.running = false;
+                  fdSession.queue = null;
+                  await clearFdAsync();
+                  await fdContract.stop(reason || 'user');
+                  clearRunState();
+                  setFdActiveFlag(false);
+                  document.querySelectorAll('.fd-item.processing').forEach(i => i.classList.remove('processing'));
+                  syncFdHeaderButtons();
+                  const msg = reason === 'stop'
+                      ? '💉 FullDop: остановлен'
+                      : '💉 FullDop: остановлен (модуль закрыт)';
+                  if (typeof Utils !== 'undefined' && typeof Utils.log === 'function') {
+                      Utils.log(msg);
+                  } else {
+                      console.log(msg);
+                  }
+              } catch (e) {
+                  console.error('[FullDope] Stop error:', e);
+              }
+          })();
+
+          fdSession.stopPromise = stop;
+          try {
+              await stop;
+          } finally {
+              fdSession.stopPromise = null;
           }
       };
 
       ModuleSessionRegistry.register('fulldope', {
-          onAbort: (reason) => abortFullDope(reason || 'close'),
+          onAbort: async (reason) => { await abortFullDope(reason || 'close'); },
           onPause: () => {
               if (!fdSession.running || fdSession.aborted) return;
               fdSession.paused = !fdSession.paused;
@@ -14110,9 +15452,9 @@ ${ticketsBlockHtml()}
       }
 
       if (closeBtn) {
-          closeBtn.onclick = (e) => {
+          closeBtn.onclick = async (e) => {
               e.stopPropagation();
-              abortFullDope('close');
+              await abortFullDope('close');
               modal.remove();
           };
       }
@@ -14135,9 +15477,9 @@ ${ticketsBlockHtml()}
       }
 
       if (stopBtn) {
-          stopBtn.onclick = (e) => {
+          stopBtn.onclick = async (e) => {
               e.stopPropagation();
-              abortFullDope('stop');
+              await abortFullDope('stop');
           };
       }
 
@@ -14155,10 +15497,13 @@ ${ticketsBlockHtml()}
       });
 
       // Run Handler
-      const runFullDope = async (resumeState) => {
-          const btn = document.getElementById('fd-run');
-          if (!btn) return;
-          // Если на паузе — снять паузу и продолжить текущую очередь
+          const runFullDope = async (resumeState) => {
+              const btn = document.getElementById('fd-run');
+              if (!btn) return;
+              if (fdSession.stopPromise) {
+                  await fdSession.stopPromise;
+              }
+              // Если на паузе — снять паузу и продолжить текущую очередь
           if (fdSession.running && fdSession.paused && !resumeState) {
               fdSession.paused = false;
               try {
@@ -14205,10 +15550,10 @@ ${ticketsBlockHtml()}
           const sleep = (ms) => new Promise((resolve) => {
               if (fdSession.aborted) { resolve(); return; }
               const entry = { id: 0, resolve };
-              entry.id = setTimeout(() => {
+              entry.id = fdContract.trackTimeout(() => {
                   fdSession.pendingSleeps.delete(entry);
                   resolve();
-              }, ms);
+              }, ms, 'sleep');
               fdSession.pendingSleeps.add(entry);
           });
           const isAborted = () => fdSession.aborted;
@@ -14219,22 +15564,21 @@ ${ticketsBlockHtml()}
               }
           };
           const trackInterval = (fn, ms) => {
-              const id = setInterval(fn, ms);
-              fdSession.intervals.add(id);
+              const id = fdContract.trackInterval(fn, ms, 'interval');
               return id;
           };
           const untrackInterval = (id) => {
               try { clearInterval(id); } catch (_) {}
-              fdSession.intervals.delete(id);
           };
 
           const request = async (url, data) => {
               if (isAborted()) return null;
               const standardData = { ...data, ajax: 1, __ajax: 1, standard_ajax: 1 };
               const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-              if (controller) fdSession.abortControllers.add(controller);
+              if (controller) {
+                  fdContract.trackAbortController(controller);
+              }
               const releaseController = () => {
-                  if (controller) fdSession.abortControllers.delete(controller);
               };
               try {
                   if (typeof $ !== 'undefined' && $.ajax) {
@@ -14294,7 +15638,9 @@ ${ticketsBlockHtml()}
           const fdFetch = async (url, opts = {}) => {
               if (isAborted()) return null;
               const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-              if (controller) fdSession.abortControllers.add(controller);
+              if (controller) {
+                  fdContract.trackAbortController(controller);
+              }
               try {
                   return await fetch(url, {
                       ...opts,
@@ -14302,8 +15648,6 @@ ${ticketsBlockHtml()}
                   });
               } catch (e) {
                   return null;
-              } finally {
-                  if (controller) fdSession.abortControllers.delete(controller);
               }
           };
 
@@ -14591,6 +15935,8 @@ ${ticketsBlockHtml()}
                       } else {
                           const targetPath = '/tverskaya/';
                           if (location.pathname !== targetPath) {
+                              const granted = await fdContract.requestControl();
+                              if (!granted) return false;
                               MoswarLib.Navigation.goToUrl(targetPath);
                               return 'NAVIGATE';
                           }
@@ -14618,6 +15964,8 @@ ${ticketsBlockHtml()}
                           if (location.pathname !== '/home/') {
                               if (isAborted()) return false;
                               console.log('[FullDope] Moscowpoly: Navigating to /home/');
+                              const granted = await fdContract.requestControl();
+                              if (!granted) return false;
                               MoswarLib.Navigation.goToUrl('/home/');
                               await sleep(3000);
                               if (isAborted()) return false;
@@ -14776,7 +16124,9 @@ ${ticketsBlockHtml()}
                           logs.push('🎲 Москвополия: ' + done);
                       } else if (task.id === 'fd-stash') {
                           const findBizBtn = (root) => (root || document).querySelector('.button[onclick*="Home.business.activate"], [onclick*="Home.business.activate"]');
-                          const goBiz = (url) => {
+                          const goBiz = async (url) => {
+                              const granted = await fdContract.requestControl();
+                              if (!granted) return false;
                               if (typeof MoswarLib !== 'undefined' && MoswarLib.Navigation) {
                                   try { MoswarLib.Navigation.unlock(); } catch (_) {}
                                   MoswarLib.Navigation.goToUrl(url);
@@ -14785,6 +16135,9 @@ ${ticketsBlockHtml()}
                               } else {
                                   location.href = url;
                               }
+                              // Navigation may reload the page (no-op if so); release control for partial navigations
+                              try { await fdContract.releaseControl(); } catch (_) {}
+                              return true;
                           };
                           const waitBizBtn = async (tries = 10, delay = 300) => {
                               for (let i = 0; i < tries; i++) {
@@ -14798,14 +16151,14 @@ ${ticketsBlockHtml()}
                           const pathNow = () => (location.pathname || '').replace(/\/+$/, '') || '/';
                           if (!findBizBtn(document) && pathNow() !== '/home' && pathNow() !== '/home/business') {
                               console.log('[FullDope] Business: переход в хату /home/');
-                              goBiz('/home/');
+                              await goBiz('/home/');
                               await sleep(2200);
                               if (isAborted()) return false;
                           }
                           let bizBtn = await waitBizBtn();
                           if (!bizBtn && pathNow() !== '/home/business') {
                               console.log('[FullDope] Business: кнопки нет, пробую /home/business/');
-                              goBiz('/home/business/');
+                              await goBiz('/home/business/');
                               await sleep(2200);
                               if (isAborted()) return false;
                               bizBtn = await waitBizBtn();
@@ -14891,6 +16244,8 @@ ${ticketsBlockHtml()}
                                   if (isAborted()) return false;
                                   console.log('[FullDope] Natal: Navigating to /natal2026/');
                                   // Переходим на страницу через AngryAjax (без полной перезагрузки)
+                                  const granted = await fdContract.requestControl();
+                                  if (!granted) return false;
                                   MoswarLib.Navigation.goToUrl('/natal2026/');
                                   // Ждём пока страница загрузится
                                   await sleep(3000);
@@ -28081,6 +29436,12 @@ if (A.phase === 'registering') {
               releaseStuckBusy();
 
               const path = location.pathname || '';
+              // Не логируем каждый тик на неаренных страницах (например, /neftlenin/)
+              // когда модуль не занят и не ждёт регистрации
+              const isArenaRelated = path.includes('/fight/') || path.includes('/arena/') || path.includes('/garage/') || path.includes('/player/') || path.includes('/alley/');
+              if (!isArenaRelated && A.phase !== 'waiting_registration' && !A.busy) {
+                  return;
+              }
               aLog('Тик: фаза=' + A.phase + ', путь=' + path + ', busy=' + A.busy + ', stepSent=' + A.stepSent + ', arenaPrepReady=' + A.arenaPrepReady + ', arenaPrepVerified=' + A.arenaPrepVerified);
 
               // Этап Б: ожидание следующей записи. Единственный фоновый механизм —
