@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI MyWay DeN
 // @namespace    MyWay.Moswar
-// @version      4.3
+// @version      4.4
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -22830,10 +22830,8 @@ body.mw-helper-tip-on .simple-tooltip {
       { id: 'arena_berserk', group: 'arena', menu: 'Арена: режим Берсерк', done: 'Арена: Берсерк', module: 'arena', select: 'arena-strategy', value: 'berserk', ru: ['арена берсерк'] },
       { id: 'arena_heavy', group: 'arena', menu: 'Арена: режим Запас прочности', done: 'Арена: Запас прочности', module: 'arena', select: 'arena-strategy', value: 'heavy', ru: ['арена запас'] },
       { id: 'arena_plain', group: 'arena', menu: 'Арена: режим без усилений', done: 'Арена: без усилений', module: 'arena', select: 'arena-strategy', value: 'plain', ru: ['арена без'] },
-      { id: 'arena_join', group: 'arena', menu: 'Арена: автозапись вкл или выкл', done: 'Арена: автозапись', module: 'arena', check: 'arena-cfg-autojoin', ru: ['арена запись'] },
       { id: 'arena_buffs', group: 'arena', menu: 'Арена: приёмы вкл или выкл', done: 'Арена: приёмы', module: 'arena', check: 'arena-cfg-autobuffs', ru: ['арена приёмы'] },
       { id: 'arena_prize', group: 'arena', menu: 'Арена: забирать приз вкл или выкл', done: 'Арена: приз', module: 'arena', check: 'arena-cfg-autoreward', ru: ['арена приз'] },
-      { id: 'arena_notify', group: 'arena', menu: 'Арена: сообщения в Telegram вкл или выкл', done: 'Арена: уведомления', module: 'arena', check: 'arena-cfg-tg', ru: ['арена уведомления'] },
       { id: 'bugs_start', group: 'fubugs', menu: 'Запустить Фу-Баги', done: 'Фу-Баги: старт', module: 'fubugs', bugs: 'start', ru: ['баги старт'] },
       { id: 'bugs_stop', group: 'fubugs', menu: 'Остановить Фу-Баги', done: 'Фу-Баги: стоп', module: 'fubugs', bugs: 'stop', ru: ['баги стоп'] },
       { id: 'squid_on', group: 'squid', menu: 'Запустить Игру на вылет', done: 'Игра на вылет: старт', module: 'squid', squid: 'on', ru: ['вылет старт'] },
@@ -26719,10 +26717,18 @@ body.mw-helper-tip-on .simple-tooltip {
           autoBuffs: true,
           strategy: 'rampart',
           maxFightsWeek: 50,
+          scheduleTime: '11:15',
+          battlesPerDay: 1,
           tgNotify: true
       };
       try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } catch (e) { }
       if (!STRATS[cfg.strategy]) cfg.strategy = 'rampart';
+      cfg.autoJoin = true;
+      const STEP_CONFIRM_MS = 400;
+      const STEP_RETRY_MS = 2500;
+      const STEP_MAX_ATTEMPTS = 1;
+      const LS_STEP = 'MYWAY_ARENA_STEP_V1';
+      const LS_DAILY = 'MYWAY_ARENA_DAILY_V1';
       function saveCfg() { try { localStorage.setItem(LS_CFG, JSON.stringify(cfg)); } catch (e) { } }
 
       function weekKeyNow() {
@@ -26753,6 +26759,13 @@ body.mw-helper-tip-on .simple-tooltip {
           prepared: '',
           detail: '',
           stepSent: false,
+          stepPending: null,
+          stepBaseLog: '',
+          stepCheckAt: 0,
+          manualRequired: false,
+          activeFightId: '',
+          networkBound: false,
+          ratingFightId: '',
           lastChase: 0,
           joinHold: 0,
           joinLock: false,
@@ -26848,6 +26861,7 @@ body.mw-helper-tip-on .simple-tooltip {
           const prev = A.phase;
           A.phase = p;
           A.phaseAt = Date.now();
+          A.detail = note != null ? String(note) : '';
           aLog('Фаза: ' + prev + ' → ' + p + (note ? ' — ' + note : ''));
           paintStatus();
           persistWaitingState();
@@ -27086,7 +27100,90 @@ body.mw-helper-tip-on .simple-tooltip {
           if (!stack) return null;
           return stack.find(o => o && typeof o.submit === 'function') || null;
       }
-
+      function isVisibleEl(el) {
+          if (!el) return false;
+          try { if (typeof el.offsetParent !== 'undefined' && el.offsetParent === null) return false; } catch (e) { }
+          try { if (typeof el.getClientRects === 'function') { const rects = el.getClientRects(); if (rects && rects.length === 0) return false; } } catch (e) { }
+          return true;
+      }
+      function allAlpineObjects() {
+          let nodes = [];
+          try { nodes = Array.from(document.querySelectorAll('.battle2025, [x-data]')); } catch (e) { nodes = []; }
+          const out = [];
+          nodes.forEach(el => {
+              const stack = el._x_dataStack || (el._x_data ? [el._x_data] : null);
+              if (!stack) return;
+              stack.forEach(o => { if (o && out.indexOf(o) < 0) out.push(o); });
+          });
+          return out;
+      }
+      function arenaModalInfo() {
+          let nodes = [];
+          try { nodes = Array.from(document.querySelectorAll('.battle2025')); } catch (e) { nodes = []; }
+          if (!nodes.length) return null;
+          const visible = nodes.filter(isVisibleEl);
+          const pool = visible.length ? visible : nodes;
+          for (const el of pool) {
+              const stack = el._x_dataStack || (el._x_data ? [el._x_data] : null);
+              if (!stack) continue;
+              const obj = stack.find(o => o && typeof o.submit === 'function');
+              if (obj) return { element: el, object: obj };
+          }
+          return null;
+      }
+      function arenaModalObj() {
+          const info = arenaModalInfo();
+          return info ? info.object : null;
+      }
+      function apFindValue(name) {
+          const preferred = [];
+          const info = arenaModalInfo();
+          if (info) preferred.push(info.object);
+          const obj = apObj();
+          if (obj) preferred.push(obj);
+          allAlpineObjects().forEach(o => { if (preferred.indexOf(o) < 0) preferred.push(o); });
+          for (const o of preferred) {
+              try { if (o && name in o) return o[name]; } catch (e) { }
+          }
+          return undefined;
+      }
+      function scheduleDayKey() {
+          const d = new Date();
+          return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      }
+      function loadDailyProgress() {
+          const key = scheduleDayKey();
+          const state = { date: key, battles: 0 };
+          try {
+              const raw = JSON.parse(localStorage.getItem(LS_DAILY) || 'null');
+              if (raw && raw.date === key) state.battles = Number(raw.battles) || 0;
+          } catch (e) { }
+          return state;
+      }
+      function saveDailyProgress(state) {
+          try { localStorage.setItem(LS_DAILY, JSON.stringify(state)); } catch (e) { }
+      }
+      function registerBattleToday() {
+          const state = loadDailyProgress();
+          state.battles = (state.battles || 0) + 1;
+          saveDailyProgress(state);
+          return state;
+      }
+      function scheduledTimeToday() {
+          const parts = String(cfg.scheduleTime || '11:15').split(':');
+          const h = Number(parts[0]) || 0;
+          const m = Number(parts[1]) || 0;
+          const d = new Date();
+          return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m, 0, 0).getTime();
+      }
+      function scheduleBlocked() {
+          const perDay = Number(cfg.battlesPerDay) || 0;
+          if (perDay <= 0) return null;
+          const today = loadDailyProgress();
+          if (today.battles >= perDay) return 'Лимит боёв за день исчерпан (' + today.battles + '/' + perDay + ')';
+          if (Date.now() < scheduledTimeToday()) return 'Ждём расписание: ' + (cfg.scheduleTime || '11:15');
+          return null;
+      }
       function fightId() {
           const m = (location.pathname || '').match(/\/fight\/(\d+)/);
           return m ? m[1] : '';
@@ -27829,6 +27926,18 @@ body.mw-helper-tip-on .simple-tooltip {
           playerFights: null,
           playerWins: null,
           playerTickets: null,
+          playerSeries: null,
+          soapAmount: null,
+          soapEarned: null,
+          soapLimit: null,
+          soapBoxesReady: null,
+          boxAmount: null,
+          boxAuto: false,
+          boxBusy: false,
+          bringerActive: false,
+          bringerGiven: false,
+          bringerGivenCount: null,
+          bringerAmount: null,
           nextFightAt: null,
           clanId: null,
           clanName: null,
@@ -27846,6 +27955,25 @@ body.mw-helper-tip-on .simple-tooltip {
           // Загружаем сохранённый профиль из sessionStorage (источник при навигации между страницами)
           let persisted = null;
           try { persisted = JSON.parse(sessionStorage.getItem('MYWAY_ARENA_PROFILE_V1') || 'null'); } catch (e) { }
+
+          // Загружаем кэш экономики из sessionStorage (чтобы данные были видны на любой странице, а не только в Закоулках)
+          try {
+              const econCache = JSON.parse(sessionStorage.getItem('MYWAY_ARENA_ECONOMY_V1') || 'null');
+              if (econCache && typeof econCache === 'object') {
+                  if (arenaDisplayData.soapAmount == null && econCache.soapAmount != null) arenaDisplayData.soapAmount = econCache.soapAmount;
+                  if (arenaDisplayData.soapEarned == null && econCache.soapEarned != null) arenaDisplayData.soapEarned = econCache.soapEarned;
+                  if (arenaDisplayData.soapLimit == null && econCache.soapLimit != null) arenaDisplayData.soapLimit = econCache.soapLimit;
+                  if (arenaDisplayData.soapBoxesReady == null && econCache.soapBoxesReady != null) arenaDisplayData.soapBoxesReady = econCache.soapBoxesReady;
+                  if (arenaDisplayData.boxAmount == null && econCache.boxAmount != null) arenaDisplayData.boxAmount = econCache.boxAmount;
+                  if (econCache.boxAuto != null) arenaDisplayData.boxAuto = !!econCache.boxAuto;
+                  if (econCache.boxBusy != null) arenaDisplayData.boxBusy = !!econCache.boxBusy;
+                  if (econCache.bringerActive != null) arenaDisplayData.bringerActive = !!econCache.bringerActive;
+                  if (econCache.bringerGiven != null) arenaDisplayData.bringerGiven = !!econCache.bringerGiven;
+                  if (arenaDisplayData.bringerGivenCount == null && econCache.bringerGivenCount != null) arenaDisplayData.bringerGivenCount = econCache.bringerGivenCount;
+                  if (arenaDisplayData.bringerAmount == null && econCache.bringerAmount != null) arenaDisplayData.bringerAmount = econCache.bringerAmount;
+                  if (arenaDisplayData.playerSeries == null && econCache.playerSeries != null) arenaDisplayData.playerSeries = econCache.playerSeries;
+              }
+          } catch (e) { }
 
           // Получаем информацию о персонаже и клане из существующих систем скрипта
           const stateScanner = MoswarLib && MoswarLib.StateScanner ? MoswarLib.StateScanner.state : null;
@@ -27957,6 +28085,40 @@ body.mw-helper-tip-on .simple-tooltip {
               : (obj && typeof obj.playerTicketsAmount === 'number' ? obj.playerTicketsAmount
               : (persisted && persisted.playerTickets != null ? persisted.playerTickets : null)));
 
+          const econObj = arenaModalObj() || obj;
+          const readEcon = (name) => {
+              if (econObj && name in econObj) return econObj[name];
+              return apFindValue(name);
+          };
+          const econSeries = readEcon('series') != null ? String(readEcon('series')) : (board && board.player && board.player.series != null ? String(board.player.series) : null);
+          if (econSeries != null) arenaDisplayData.playerSeries = econSeries;
+          const econSoapAmount = readEcon('soapAmount');
+          if (econSoapAmount != null) arenaDisplayData.soapAmount = Number(econSoapAmount) || null;
+          const econSoapEarned = apFindValue('soapEarned');
+          if (econSoapEarned != null) arenaDisplayData.soapEarned = Number(econSoapEarned) || null;
+          const econSoapLimit = apFindValue('soapLimit');
+          if (econSoapLimit != null) arenaDisplayData.soapLimit = Number(econSoapLimit) || null;
+          const econBoxAmount = readEcon('boostBoxAmount');
+          if (econBoxAmount != null) arenaDisplayData.boxAmount = Number(econBoxAmount) || null;
+
+          // Сохраняем экономику в sessionStorage, чтобы данные были видны на любой странице
+          try {
+              const saved = {};
+              if (arenaDisplayData.soapAmount != null) saved.soapAmount = arenaDisplayData.soapAmount;
+              if (arenaDisplayData.soapEarned != null) saved.soapEarned = arenaDisplayData.soapEarned;
+              if (arenaDisplayData.soapLimit != null) saved.soapLimit = arenaDisplayData.soapLimit;
+              if (arenaDisplayData.soapBoxesReady != null) saved.soapBoxesReady = arenaDisplayData.soapBoxesReady;
+              if (arenaDisplayData.boxAmount != null) saved.boxAmount = arenaDisplayData.boxAmount;
+              if (arenaDisplayData.boxAuto) saved.boxAuto = arenaDisplayData.boxAuto;
+              if (arenaDisplayData.boxBusy) saved.boxBusy = arenaDisplayData.boxBusy;
+              if (arenaDisplayData.bringerActive) saved.bringerActive = arenaDisplayData.bringerActive;
+              if (arenaDisplayData.bringerGiven) saved.bringerGiven = arenaDisplayData.bringerGiven;
+              if (arenaDisplayData.bringerGivenCount != null) saved.bringerGivenCount = arenaDisplayData.bringerGivenCount;
+              if (arenaDisplayData.bringerAmount != null) saved.bringerAmount = arenaDisplayData.bringerAmount;
+              if (arenaDisplayData.playerSeries != null) saved.playerSeries = arenaDisplayData.playerSeries;
+              sessionStorage.setItem('MYWAY_ARENA_ECONOMY_V1', JSON.stringify(saved));
+          } catch (e) { }
+
           // Next fight time from server schedule (только при наличии актуальных данных сервера)
           const sch = serverData && serverData.schedule;
           let nextFight = null;
@@ -28027,6 +28189,35 @@ body.mw-helper-tip-on .simple-tooltip {
           if (playerWins) playerWins.textContent = arenaDisplayData.playerWins != null ? String(arenaDisplayData.playerWins) : '—';
           if (playerTickets) playerTickets.textContent = arenaDisplayData.playerTickets != null ? String(arenaDisplayData.playerTickets) : '—';
           if (nextFight) nextFight.textContent = arenaDisplayData.nextFightAt || '—';
+          renderEconomy();
+      }
+
+      function renderEconomy() {
+          const soap = $('#arena-soap-amount');
+          if (soap) soap.textContent = arenaDisplayData.soapAmount != null ? String(arenaDisplayData.soapAmount) + (arenaDisplayData.soapLimit != null ? ' / ' + arenaDisplayData.soapLimit : '') : '—';
+          const soapBoxes = $('#arena-soap-boxes');
+          if (soapBoxes) soapBoxes.textContent = arenaDisplayData.soapBoxesReady != null ? '· коробки: ' + arenaDisplayData.soapBoxesReady : '';
+          const box = $('#arena-box-amount');
+          if (box) box.textContent = arenaDisplayData.boxAmount != null ? String(arenaDisplayData.boxAmount) : '—';
+          const boxStatus = $('#arena-box-status');
+          if (boxStatus) boxStatus.textContent = arenaDisplayData.boxBusy ? '· открытие...' : (arenaDisplayData.boxAuto ? '· авто: вкл' : '');
+          const provider = $('#arena-provider');
+          if (provider) {
+              if (!arenaDisplayData.bringerActive) provider.textContent = '· нет';
+              else {
+                  const count = arenaDisplayData.bringerGivenCount;
+                  const total = arenaDisplayData.bringerAmount;
+                  const amount = count != null && total != null ? ' (' + count + ' / ' + total + ')' : '';
+                  provider.textContent = '· ' + (arenaDisplayData.bringerGiven ? 'получен' : 'доступен') + amount;
+              }
+          }
+          const series = $('#arena-series');
+          if (series) series.textContent = arenaDisplayData.playerSeries != null ? String(arenaDisplayData.playerSeries) : '—';
+          const soapExchange = $('#arena-soap-exchange');
+          if (soapExchange) {
+              const canExchange = arenaDisplayData.soapAmount != null && arenaDisplayData.soapLimit != null && arenaDisplayData.soapAmount >= 5;
+              soapExchange.textContent = canExchange ? '· обмен доступен' : '· обмен недоступен';
+          }
       }
 
       // Актуальный статус без отката на устаревший A.server. Используется фоновым
@@ -28232,6 +28423,8 @@ body.mw-helper-tip-on .simple-tooltip {
           const wins = (text.match(/(\d+)\s*из\s*35\s*побед/) || [])[1];
           if (week) stats.fights = Number(week) || stats.fights;
           if (wins) stats.wins = Number(wins) || stats.wins;
+          const daily = registerBattleToday();
+          aLog('Боёв за день: ' + daily.battles + ' / ' + (cfg.battlesPerDay || '—'));
           const me = sideName('.group1') || 'Ты';
           const opp = sideName('.group2') || 'соперник';
           const title = (STRATS[cfg.strategy] || {}).title || '';
@@ -28301,7 +28494,91 @@ body.mw-helper-tip-on .simple-tooltip {
           if (!el) aLog('choiceButton: #fight-button-text не найден');
           return el;
       }
-      function selectAndSend() {
+      function stepReconciliation(state) {
+          if (!state.pending) return 'idle';
+          if (!/Выбери/.test(state.buttonText || '')) return 'confirmed';
+          if (state.scanned && state.scanned.ourAttackZone === state.pending.atk && state.scanned.ourAttackOutcome) return 'confirmed';
+          if (state.now < state.pending.sentAt + STEP_CONFIRM_MS) return 'wait';
+          if (state.now < (state.pending.nextCheckAt || 0)) return 'wait';
+          if (state.scanned && state.scanned.text === state.pending.baseLog && state.pending.attempts < STEP_MAX_ATTEMPTS) return 'retry';
+          return 'manual';
+      }
+      function saveStepPending(pending) {
+          try {
+              if (pending) sessionStorage.setItem(LS_STEP, JSON.stringify(pending));
+              else sessionStorage.removeItem(LS_STEP);
+          } catch (e) { }
+      }
+      function clearStepPending() {
+          A.stepPending = null;
+          A.stepSent = false;
+          A.stepBaseLog = '';
+          A.stepCheckAt = 0;
+          saveStepPending(null);
+      }
+      function restoreStepPending() {
+          let pending = null;
+          try { pending = JSON.parse(sessionStorage.getItem(LS_STEP) || 'null'); } catch (e) { pending = null; }
+          if (!pending) return;
+          if (String(pending.fightId) !== String(fightId())) { clearStepPending(); return; }
+          A.stepPending = pending;
+          A.stepSent = true;
+          A.activeFightId = pending.fightId;
+          aLog('Найдена незавершённая отправка хода, проверяю состояние');
+      }
+      function reconcileStep() {
+          if (!A.stepPending) {
+              if (A.stepSent) A.stepSent = false;
+              return;
+          }
+          const me = sideName('.group1');
+          const opp = sideName('.group2');
+          const btn = choiceButton();
+          const scanned = scanLog(me, opp);
+          const decision = stepReconciliation({
+              pending: A.stepPending,
+              buttonText: (btn && btn.innerText) || '',
+              scanned: scanned,
+              now: Date.now()
+          });
+          if (decision === 'confirmed') {
+              clearStepPending();
+              A.busy = false;
+              A.busyAt = 0;
+              return;
+          }
+          if (decision === 'wait') return;
+          if (decision === 'retry') {
+              A.stepPending.nextCheckAt = Date.now() + STEP_RETRY_MS;
+              aLog('Ход не подтверждён, повторная отправка ' + (A.stepPending.attempts + 1) + '/' + (STEP_MAX_ATTEMPTS + 1));
+              A.busy = true;
+              A.busyAt = Date.now();
+              selectAndSend(A.stepPending.pick, A.stepPending.attempts + 1);
+              return;
+          }
+          A.manualRequired = true;
+          clearStepPending();
+          aLog('Ход не подтверждён после повторной попытки. Управление передано пользователю.');
+          tgArena('Ход не подтверждён. Проверьте бой вручную.');
+      }
+
+      function bindArenaNetworkRecovery() {
+          if (A.networkBound) return;
+          const w = pageWindow();
+          if (!w || typeof w.addEventListener !== 'function') return;
+          w.addEventListener('offline', () => {
+              if (A.stepPending) {
+                  A.manualRequired = true;
+                  aLog('Сеть упала во время отправки хода');
+              }
+          });
+          w.addEventListener('online', () => {
+              if (A.stepPending) reconcileStep();
+          });
+          A.networkBound = true;
+      }
+
+      function selectAndSend(forcedPick, attempt) {
           const me = sideName('.group1');
           const opp = sideName('.group2');
           const scanned = scanLog(me, opp);
@@ -28309,6 +28586,7 @@ body.mw-helper-tip-on .simple-tooltip {
           const btn = choiceButton();
           if (!btn) { aLog('Бой: choiceButton() вернул null, элемент #fight-button-text не найден'); A.busy = false; return; }
           if (!/Выбери/.test(btn.innerText || '')) { aLog('Бой: текст кнопки не содержит "Выбери" (text="' + (btn.innerText || '') + '")'); A.busy = false; return; }
+          if (A.stepSent && !forcedPick) { reconcileStep(); return; }
           const defBox = zoneBox('blindfight-defence', 'defence_1');
           const atkBox = zoneBox('blindfight-attack', 'attack_1');
           if (!defBox) { aLog('Бой: zoneBox blindfight-defence defence_1 не найден'); A.busy = false; return; }
@@ -28316,18 +28594,18 @@ body.mw-helper-tip-on .simple-tooltip {
           aLog('Бой: все проверки пройдены, выбор зон...');
           const live = liveState();
           rememberTurn(live, scanned);
-          const fightId = (location.pathname || '').match(/\/fight\/(\d+)/);
-          const fid = fightId ? fightId[1] : '';
+          const fightMatch = (location.pathname || '').match(/\/fight\/(\d+)/);
+          const fid = fightMatch ? fightMatch[1] : '';
           const strat = STRATS[cfg.strategy] || STRATS.rampart;
           aLog('Бой: режим=' + (cfg.strategy || 'неизвестно') + ', план=' + strat.plan + ', заголовок=' + strat.title);
-          const pick = pickZones(strat.plan, live);
+          const pick = forcedPick || pickZones(strat.plan, live);
           if (!pick || typeof pick.atk !== 'number' || !Array.isArray(pick.def) || pick.def.length < 2) {
               aLog('Бой: pickZones вернул некорректный результат: ' + JSON.stringify(pick) + ', план=' + strat.plan + ', стиль=' + (pick && pick.style));
               A.busy = false;
               return;
           }
           aLog('Бой: pickZones OK, атака=' + pick.atk + ', защита=' + pick.def.join(',') + ', стиль=' + pick.style);
-          if (fid) {
+          if (fid && !forcedPick) {
               const zn = (id) => (ZONES.find(z => z.id === id) || {}).name || id;
               arenaHistoryRecord(fid, 'round', {
                   attack: pick.atk, attackZone: zn(pick.atk),
@@ -28355,18 +28633,21 @@ body.mw-helper-tip-on .simple-tooltip {
           const zn = (id) => (ZONES.find(z => z.id === id) || {}).name || id;
           const line = ((pick.style === 'plain' || (pick.style === 'bare' && !(live.buffs && live.buffs.length))) ? 'Без усилений. ' : (pick.style === 'bare' ? 'Без пробоя. ' : '')) + 'Ход: удар в ' + zn(pick.atk) + ', блок ' + pick.def.map(zn).join(' + ');
           aLog('Бой: выбран ' + line);
+          const resending = !!forcedPick;
+          const pendingAttempts = resending ? (attempt || ((A.stepPending && A.stepPending.attempts) || 0) + 1) : 0;
           setTimeout(() => {
               const defenceCount = document.querySelectorAll('[name="blindfight-defence"]:checked').length;
               const attackCount = document.querySelectorAll('[name="blindfight-attack"]:checked').length;
               const field = document.querySelector('#actionfield');
               if (!(atkOk && defOk && defenceCount >= 2 && attackCount >= 1)) {
                   aLog('Ход не собран: защита ' + defenceCount + ', атака ' + attackCount + ' (defOk=' + defOk + ', atkOk=' + atkOk + ')');
+                  if (A.stepPending) clearStepPending();
                   A.busy = false;
+                  A.busyAt = 0;
                   return;
               }
               if (field) field.value = 'arena';
 
-              // Проверка кнопки «Готов»: текст должен быть «Ход готов — ударить» и кнопка не.disabled
               const readyBtn = choiceButton();
               const readyText = (readyBtn && readyBtn.innerText) || '';
               const isReady = /Ход готов/.test(readyText) && readyBtn && !readyBtn.disabled;
@@ -28374,24 +28655,39 @@ body.mw-helper-tip-on .simple-tooltip {
               aLog('Готов: кнопка=#fight-button-text текст="' + readyText + '" готово=' + isReady + ' disabled=' + btnDisabled);
 
               if (!isReady) {
-                  // Кнопка ещё не готова — не отправляем, ждём следующего тика
                   aLog('Готов: кнопка ещё не готова к отправке, пропускаем этот тик');
+                  if (A.stepPending) clearStepPending();
                   A.busy = false;
+                  A.busyAt = 0;
                   return;
               }
 
-              // Защита от повторной отправки одного хода
-              if (A.stepSent) {
-                  aLog('Готов: ход уже отправлен в этом тике, повторная отправка исключена');
-                  A.busy = false;
+              if (A.stepSent && !resending) {
+                  aLog('Готов: ход уже отправлен, запускаю сверку');
+                  reconcileStep();
                   return;
               }
+
+              const pending = {
+                  fightId: fid,
+                  atk: pick.atk,
+                  def: pick.def.slice(),
+                  style: pick.style,
+                  pick: pick,
+                  baseLog: scanned.text,
+                  sentAt: Date.now(),
+                  attempts: pendingAttempts,
+                  nextCheckAt: 0
+              };
+              A.stepPending = pending;
+              A.stepBaseLog = pending.baseLog;
+              A.stepSent = true;
+              saveStepPending(pending);
 
               const beforeText = readyText;
               const beforeDisabled = btnDisabled;
 
               if (typeof w.groupFightMakeStep === 'function') {
-                  A.stepSent = true;
                   live.attacks = (live.attacks || []).concat([pick.atk]).slice(-40);
                   saveLive(live);
                   w.groupFightMakeStep.call(w);
@@ -28399,19 +28695,19 @@ body.mw-helper-tip-on .simple-tooltip {
               } else {
                   const b2 = readyBtn && readyBtn.closest('button');
                   if (b2 && !b2.disabled) {
-                      A.stepSent = true;
                       live.attacks = (live.attacks || []).concat([pick.atk]).slice(-40);
                       saveLive(live);
                       b2.click();
                       aLog('Готов: отправка через клик кнопки — ' + line);
                   } else {
                       aLog('Готов: кнопка недоступна для клика');
+                      clearStepPending();
                       A.busy = false;
+                      A.busyAt = 0;
                       return;
                   }
               }
 
-              // Верификация: проверить, что состояние изменилось после отправки
               setTimeout(() => {
                   const afterBtn = choiceButton();
                   const afterText = (afterBtn && afterBtn.innerText) || '';
@@ -28425,7 +28721,10 @@ body.mw-helper-tip-on .simple-tooltip {
                   } else if (stateChanged) {
                       aLog('Готов: подтверждено изменение состояния интерфейса после отправки хода');
                   }
-                  setTimeout(() => { A.busy = false; }, 500);
+                  reconcileStep();
+                  setTimeout(() => {
+                      if (!A.stepPending) { A.busy = false; A.busyAt = 0; }
+                  }, 500);
               }, 400);
           }, 60);
       }
@@ -28436,10 +28735,33 @@ body.mw-helper-tip-on .simple-tooltip {
           const text = (btn && btn.innerText) || '';
           const choosing = /Выбери/.test(text);
           const finished = /Победители/.test(document.body.innerText || '');
-          if (!finished) {
-              A.resultHandled = false;
+          const fid = fightId();
+          if (fid && A.activeFightId && fid !== A.activeFightId) {
+              A.activeFightId = fid;
+              A.manualRequired = false;
+              clearStepPending();
           }
-          if (!choosing) A.stepSent = false;
+          if (fid) A.activeFightId = fid;
+          if (fid && A.ratingFightId !== fid) {
+              A.ratingFightId = fid;
+              const board = readArenaBoard();
+              aLog('Рейтинговый бой #' + fid + ': место ' + ((board.player && board.player.place) != null ? board.player.place : '—')
+                  + ', очки ' + ((board.player && board.player.points) != null ? board.player.points : '—')
+                  + '; выбор соперника выполняет сервер');
+          }
+          if (!A.stepPending) restoreStepPending();
+          if (!finished) A.resultHandled = false;
+          if (A.manualRequired) {
+              if (choosing) {
+                  aLog('Бой в ручном режиме: автоматическая отправка остановлена');
+                  A.phase = 'fighting';
+                  A.windowLine = 'Ручной режим · ход' + (tick != null ? (' · ' + tick) : '');
+                  try { paintStatus(); } catch (e) { }
+                  return;
+              }
+              A.manualRequired = false;
+          }
+          if (!A.stepPending && !choosing) A.stepSent = false;
           A.phase = 'fighting';
           A.windowLine = choosing
               ? ('Ход' + (tick != null ? (' · ' + tick) : ''))
@@ -28449,12 +28771,12 @@ body.mw-helper-tip-on .simple-tooltip {
               if (isLive()) handleResult();
               return;
           }
-          if (!isLive() || A.busy || A.stepSent) {
+          if (!isLive() || A.busy) {
               if (!isLive()) aLog('Бой: не isLive, пропуск');
               else if (A.busy) aLog('Бой: A.busy=true, пропуск');
-              else if (A.stepSent) aLog('Бой: A.stepSent=true, пропуск');
               return;
           }
+          if (A.stepSent) { reconcileStep(); return; }
           if (!choosing) {
               aLog('Бой: кнопка не в состоянии "Выбери" (text="' + text + '"), ожидание');
               return;
@@ -28463,10 +28785,14 @@ body.mw-helper-tip-on .simple-tooltip {
           A.busy = true;
           A.busyAt = Date.now();
           try { selectAndSend(); } catch (e) {
-              const stratName = (STRATS[cfg.strategy] || {}).title || cfg.strategy || 'неизвестно';
-              aLog('Ошибка хода (' + stratName + '): ' + e);
-              A.busy = false;
-              A.busyAt = 0;
+              if (A.stepPending) {
+                  aLog('Ошибка отправки хода, ожидаю подтверждения: ' + e);
+              } else {
+                  const stratName = (STRATS[cfg.strategy] || {}).title || cfg.strategy || 'неизвестно';
+                  aLog('Ошибка хода (' + stratName + '): ' + e);
+                  A.busy = false;
+                  A.busyAt = 0;
+              }
           }
       }
 
@@ -28736,6 +29062,13 @@ body.mw-helper-tip-on .simple-tooltip {
           // Если мы в фазе registering — выполняем регистрацию
 if (A.phase === 'registering') {
             if (cfg.autoJoin && windowOpen) {
+                const blocked = scheduleBlocked();
+                if (blocked) {
+                    if (/Ждём расписание/.test(blocked)) setPhase('wait_window', blocked);
+                    else setPhase('cooldown', blocked);
+                    aLog(blocked);
+                    return;
+                }
                 if (serverQueued || !!obj.isQueued) {
                     aLog('Уже в очереди — повторная запись не отправляю');
                     try { await pollFightUrl(); } catch (e) { }
@@ -28856,6 +29189,13 @@ if (A.phase === 'registering') {
 
           // Стандартная логика автозаписи для совместимости (когда не в registration_available/registering)
           if (cfg.autoJoin && windowOpen && isLive() && A.phase !== 'waiting_registration') {
+              const blocked = scheduleBlocked();
+              if (blocked) {
+                  if (/Ждём расписание/.test(blocked)) setPhase('wait_window', blocked);
+                  else setPhase('cooldown', blocked);
+                  aLog(blocked);
+                  return;
+              }
               if (A.joinLock || (A.joinHold && Date.now() < A.joinHold)) {
                   setPhase('wait_window', A.windowLine);
                   return;
@@ -29399,7 +29739,7 @@ if (A.phase === 'registering') {
           const history = arenaHistoryLoad();
           const fight = history[fightId];
           if (!fight) return '';
-          const lines = ['Бой #' + fight.fightId, 'Начато: ' + new Date(fight.startedAt).toLocaleString(), 'Результат: ' || fight.result || '—', 'События:'];
+          const lines = ['Бой #' + fight.fightId, 'Начато: ' + new Date(fight.startedAt).toLocaleString(), 'Результат: ' + (fight.result || '—'), 'События:'];
           fight.events.forEach(e => {
               lines.push('  [' + new Date(e.t).toLocaleTimeString() + '] ' + e.type + ' ' + JSON.stringify(e.data));
           });
@@ -29758,6 +30098,42 @@ if (A.phase === 'registering') {
             font-weight: 600;
             font-size: 11px;
           }
+          #mw-arena-menu .mw-arena-bringer {
+            width: auto;
+            padding: 4px 10px;
+            border-radius: 10px;
+            border: 1px solid var(--arena-border);
+            background: rgba(0,0,0,0);
+            color: var(--arena-text-secondary);
+            font-size: 10px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            line-height: 1.15;
+            transition: all 0.2s;
+            user-select: none;
+            min-width: auto;
+          }
+          #mw-arena-menu .mw-arena-bringer img {
+            width: 16px;
+            height: 16px;
+            object-fit: contain;
+            filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3));
+          }
+          #mw-arena-menu .mw-arena-bringer.is-on {
+            border-color: var(--arena-active);
+            background: rgba(0,0,0,0);
+            color: var(--arena-text-primary);
+            font-weight: 700;
+            box-shadow: 0 0 10px var(--arena-active-glow);
+            animation: arena-pulse 2.5s ease-in-out infinite;
+          }
+          #mw-arena-menu .mw-arena-bringer:hover {
+            border-color: var(--arena-accent);
+            background: var(--arena-surface-hover);
+          }
           #arena-player-avatar {
             width: 36px;
             height: 36px;
@@ -29889,6 +30265,22 @@ if (A.phase === 'registering') {
             box-shadow: inset 0 2px 4px rgba(255,255,255,0.15), inset 0 -8px 14px rgba(0,0,0,0.3), 0 0 0 2px var(--arena-active-glow), 0 0 14px var(--arena-active-glow);
             animation: arena-pulse 2.5s ease-in-out infinite;
           }
+          .arena-soap-tyler {
+            width: 20px;
+            height: 20px;
+            vertical-align: -4px;
+            margin-right: 6px;
+            border-radius: 4px;
+            display: inline-block;
+            object-fit: contain;
+            filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3));
+          }
+          #mw-arena-economy img {
+            display: inline-block;
+            vertical-align: middle;
+            max-width: none;
+            max-height: none;
+          }
           @keyframes arena-tooltip-fade {
             from { opacity: 0; transform: translateX(-50%) translateY(4px); }
             to { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -29949,6 +30341,14 @@ if (A.phase === 'registering') {
               </div>
             </div>
           </div>
+          <div id="mw-arena-economy" style="display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;padding-top:6px;border-top:1px solid var(--arena-border-light);font-size:11px;">
+            <div style="grid-column:1/-1;"><span class="section-label">Экономика Арены</span></div>
+             <div><img id="arena-soap-icon" src="/@/images/obj/arena/soap.png" alt="Кусок мыла" style="width:36px;height:36px;vertical-align:-8px;margin-right:6px;border-radius:6px;display:inline-block;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.3));"><span class="label-text">Кусок мыла:</span> <span id="arena-soap-amount" class="value-text">—</span> <span id="arena-soap-boxes" style="color:var(--arena-text-secondary);"></span></div>
+            <div><span class="label-text">Коробки:</span> <span id="arena-box-amount" class="value-text">—</span> <span id="arena-box-status" style="color:var(--arena-text-secondary);"></span></div>
+             <div><img id="arena-provider-icon" src="/@/images/loc/buba/bubas/103_large.png" alt="Поставщик мыла" style="width:40px;height:40px;vertical-align:-8px;margin-right:6px;border-radius:8px;display:inline-block;object-fit:contain;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.3));" tooltip="1" onerror="this.style.display='inline-block';this.textContent='🧼';this.src='';"><span class="label-text">Поставщик:</span> <span id="arena-provider" class="value-text">—</span></div>
+            <div><span class="label-text">Серия:</span> <span id="arena-series" class="value-text">—</span></div>
+            <div id="arena-soap-exchange" style="color:var(--arena-text-secondary);font-size:10px;">· обмен недоступен</div>
+          </div>
         </div>
           <div id="mw-arena-strategies-wrapper">
             <button class="arena-carousel-btn" id="arena-carousel-left" disabled>‹</button>
@@ -29957,12 +30357,10 @@ if (A.phase === 'registering') {
             </div>
             <button class="arena-carousel-btn" id="arena-carousel-right">›</button>
           </div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;font-size:11px;margin-bottom:8px;color:var(--arena-text-secondary);">
-          <label title="Записываться, когда окно открыто"><input type="checkbox" id="arena-cfg-autojoin"> Запись</label>
-          <label title="Брать приёмы выбранного режима"><input type="checkbox" id="arena-cfg-autobuffs"> Приёмы</label>
-          <label title="Забирать личный приз"><input type="checkbox" id="arena-cfg-autoreward"> Приз</label>
-          <label title="Сообщение в Telegram"><input type="checkbox" id="arena-cfg-tg"> TG</label>
-          <label title="Лимит боёв в неделю">до <input id="arena-cfg-maxfights" type="number" min="1" max="50" class="mw-input" style="width:46px;padding:1px 4px;"></label>
+        <div id="mw-arena-menu" style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
+          <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--arena-text-primary);"><span class="label-text" style="font-size:10px;color:var(--arena-text-secondary);margin-right:4px;">Боев/день:</span><select id="arena-cfg-battlesday" class="mw-input" style="width:64px;padding:3px 6px;font-size:11px;border-radius:6px;border:1px solid var(--arena-border);background:var(--arena-surface);color:var(--arena-text-primary);"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option></select></div>
+          <button id="arena-cfg-autobuffs" type="button" class="mw-arena-bringer" title="Приёмы режима"><img src="/@/images/obj/arena/items/17.png" alt="Приёмы"><span>Приёмы</span></button>
+          <button id="arena-cfg-autoreward" type="button" class="mw-arena-bringer" title="Личная награда"><img src="/@/images/obj/arena/items/2.png" alt="Награда"><span>Награда</span></button>
         </div>
         <div id="mw-arena-history" style="margin-top:8px;padding:6px 8px;border-radius:10px;background:var(--arena-bg-secondary);font-size:11px;line-height:1.3;color:var(--arena-text-primary);">
           <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;cursor:pointer;" onclick="this.parentNode.querySelector('#mw-arena-history-list').style.display = this.parentNode.querySelector('#mw-arena-history-list').style.display === 'none' ? 'block' : 'none';">
@@ -30132,6 +30530,8 @@ if (A.phase === 'registering') {
           if (A.phase === 'prep_ready') return 'Готов к бою';
           if (A.phase === 'fighting') return A.windowLine || 'Бой';
           if (A.phase === 'finished') return 'Бой завершён · фиксирую результат';
+          if (A.phase === 'wait_window') return when + (A.detail ? ' · ' + A.detail : '');
+          if (A.phase === 'cooldown') return A.detail || when;
           return when;
       }
       function paintStatus() {
@@ -30180,11 +30580,29 @@ if (A.phase === 'registering') {
               aLog('Настройка ' + key + ' = ' + cfg[key]);
           });
       };
-      cfgBind('#arena-cfg-autojoin', 'autoJoin', 'check');
-      cfgBind('#arena-cfg-autobuffs', 'autoBuffs', 'check');
-      cfgBind('#arena-cfg-autoreward', 'autoReward', 'check');
-      cfgBind('#arena-cfg-tg', 'tgNotify', 'check');
-      cfgBind('#arena-cfg-maxfights', 'maxFightsWeek', 'num');
+      cfgBind('#arena-cfg-battlesday', 'battlesPerDay', 'num');
+
+      const menuButtons = {
+          'arena-cfg-autobuffs': 'autoBuffs',
+          'arena-cfg-autoreward': 'autoReward'
+      };
+      Object.entries(menuButtons).forEach(([id, key]) => {
+          const btn = $('#' + id);
+          if (!btn) return;
+          const paintMenuButton = () => {
+              try { if (cfg[key]) btn.classList.add('is-on'); else btn.classList.remove('is-on'); } catch (e) {}
+              const label = id === 'arena-cfg-autobuffs' ? 'Приёмы' : 'Награда';
+              const span = btn.querySelector('span');
+              if (span) span.textContent = label + ' · ' + (cfg[key] ? 'вкл' : 'выкл');
+          };
+          btn.addEventListener('click', () => {
+              cfg[key] = !cfg[key];
+              saveCfg();
+              paintMenuButton();
+              aLog(id + ': ' + (cfg[key] ? 'вкл' : 'выкл'));
+          });
+          paintMenuButton();
+      });
 
       $('#arena-start').onclick = (e) => {
           e.stopPropagation();
@@ -30290,6 +30708,8 @@ if (A.phase === 'registering') {
       paintButtons();
       paintModes();
       paintStatus();
+      restoreStepPending();
+      bindArenaNetworkRecovery();
 
       ModuleSessionRegistry.register('arena', {
           onAbort: () => {
