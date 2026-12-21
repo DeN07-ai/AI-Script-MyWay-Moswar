@@ -20422,443 +20422,866 @@ body.mw-helper-tip-on .simple-tooltip {
 },
   tcshop: function() {
       if (document.getElementById('tcshop-panel')) return;
-      console.log('[MODULE_tcshop] v1.9');
+      console.log('[MODULE_tcshop] v2.0');
 
-      const LS_QTY = 'mw_tcshop_qty_v2';
-      const LS_QTY_OLD = 'mw_tcshop_qty_v1';
+      /* ========================= КОНСТАНТЫ ХРАНИЛИЩА ========================= */
       const LS_CFG = 'mw_tcshop_cfg_v1';
-      const LS_EXTRA = 'mw_tcshop_extra_v2';
+      const LS_QTY = 'mw_tcshop_qty_v1';
+      const LS_CATALOG = 'mw_tcshop_catalog_v1';
       const LS_RUN = 'mw_tcshop_run_v1';
       const LS_LOG = 'mw_tcshop_log_v1';
-      const MIX_ID = '51';
-      const MIX_PRICE = 100;
-      const STAT6 = ['Здоровье', 'Сила', 'Ловкость', 'Выносливость', 'Хитрость', 'Внимательность'];
-      const PAY_RU = { honey: 'мёд', neft: 'нефть', ruda: 'руда', tugriki: 'тугр.', power_points: 'ОС', mixed: 'смесь' };
+      const CATALOG_TTL_MS = 6 * 60 * 60 * 1000;
 
-      function six(startId, title, imgs, pay, price) {
-          return STAT6.map((st, i) => ({
-              id: String(startId + i),
-              name: title + ' +' + st,
-              img: '/@/images/obj/drugs' + imgs[i] + '.png',
-              pay: pay,
-              price: price,
-              section: 'pharmacy',
-              kind: 'buy'
-          }));
-      }
-      function seq(from, n) {
-          return Array.from({ length: n }, (_, i) => from + i);
-      }
-      function gift(id, name, img, pay, price) {
-          const src = String(img).indexOf('/') === 0 ? img : ('/@/images/obj/' + img);
-          return { id: String(id), name: name, img: src, pay: pay, price: price, section: 'gifts', kind: 'present' };
-      }
+      const SECTIONS = [
+          { key: 'berezka', name: 'Берёзка', url: 'https://www.moswar.ru/berezka/section/mixed/' },
+          { key: 'pharmacy', name: 'Аптека', url: '/shop/section/pharmacy/' },
+          { key: 'gifts', name: 'Подарки', url: '/shop/section/gifts/' }
+      ];
 
-      const BUILTIN = []
-          .concat([
-              { id: '53', name: 'Волшебный творожок', img: '/@/images/obj/drugs2.png', pay: 'honey', price: 9, section: 'pharmacy', kind: 'buy' },
-              { id: '52', name: 'Пяни', img: '/@/images/obj/drugs3.png', pay: 'honey', price: 9, section: 'pharmacy', kind: 'buy' }
-          ])
-          .concat(six(12377, 'Пончик', seq(290, 6), 'neft', 200))
-          .concat(six(7882, 'Чупа-чупс', seq(252, 6), 'neft', 80))
-          .concat(six(5860, 'Трубочка с кремом', [238, 235, 237, 239, 234, 236], 'neft', 55))
-          .concat(six(5853, 'Ментос', [244, 240, 243, 245, 241, 242], 'ruda', 22))
-          .concat([
-              { id: '3898', name: 'Фруктовая корзинка +Выносливость', img: '/@/images/obj/drugs233.png', pay: 'neft', price: 50, section: 'pharmacy', kind: 'buy' },
-              { id: '3899', name: 'Фруктовая корзинка +Хитрость', img: '/@/images/obj/drugs229.png', pay: 'neft', price: 50, section: 'pharmacy', kind: 'buy' },
-              { id: '3900', name: 'Фруктовая корзинка +Внимательность', img: '/@/images/obj/drugs230.png', pay: 'neft', price: 50, section: 'pharmacy', kind: 'buy' },
-              { id: '3907', name: 'Фруктовая корзинка +Здоровье', img: '/@/images/obj/drugs232.png', pay: 'neft', price: 50, section: 'pharmacy', kind: 'buy' },
-              { id: '3908', name: 'Фруктовая корзинка +Сила', img: '/@/images/obj/drugs228.png', pay: 'neft', price: 50, section: 'pharmacy', kind: 'buy' },
-              { id: '3909', name: 'Фруктовая корзинка +Ловкость', img: '/@/images/obj/drugs231.png', pay: 'neft', price: 50, section: 'pharmacy', kind: 'buy' }
-          ])
-          .concat(six(3901, 'Жевательный червячок', [226, 222, 225, 227, 223, 224], 'ruda', 20))
-          .concat(six(3596, 'Иностранная жвачка', [208, 204, 207, 209, 205, 206], 'neft', 45))
-          .concat(six(3602, 'Отечественная жвачка', [214, 210, 213, 215, 211, 212], 'ruda', 18))
-          .concat(six(3333, 'Вкусный единорожек', seq(180, 6), 'neft', 40))
-          .concat(six(3339, 'Эклер', seq(186, 6), 'ruda', 16))
-          .concat(six(3240, 'Шоколадные плитки', seq(167, 6), 'neft', 30))
-          .concat(six(3246, 'Розочка', seq(173, 6), 'ruda', 12))
-          .concat(six(3060, 'Рулеты', [163, 165, 161, 166, 164, 162], 'neft', 25))
-          .concat(six(3054, 'Кругляши', [157, 159, 155, 160, 158, 156], 'ruda', 9))
-          .concat(six(2609, 'Пралинетки', [142, 146, 143, 141, 145, 144], 'ruda', 3))
-          .concat(six(84, 'Жвачка', seq(6, 6), 'ruda', 12))
-          .concat([
-              { id: '51', name: 'Микстура', img: '/@/images/obj/drugs4.png', pay: 'tugriki', price: 100, section: 'pharmacy', kind: 'buy' },
-              { id: '83', name: 'Сироп', img: '/@/images/obj/drugs5.png', pay: 'tugriki', price: 50, section: 'pharmacy', kind: 'buy' }
-          ])
-          .concat([
-              gift(11131, 'Собака-сопротивляка', 'gift237.png', 'tugriki', 100000),
-              gift(11129, 'Асенькин цветочек', 'gift236.png', 'ruda', 1000),
-              gift(11130, 'Вам телеграмчик!', 'gift235.png', 'neft', 1000),
-              gift(10274, 'Кроличья... а впрочем, кролик целиком', 'luck1.png', 'ruda', 1500),
-              gift(10275, 'Лампа с Джинном или Коньяком на худой конец', 'luck2.png', 'mixed', '2500р+500н'),
-              gift(10276, 'След Йети или дяди Вовы', 'luck3.png', 'mixed', '3500р+1500н'),
-              gift(10277, 'Шапка Ахалай Махалаевича', 'luck5.png', 'mixed', '4500р+2000н'),
-              gift(3351, 'Валуйки «Heavy Edition»', 'gift166.png', 'mixed', '40р+100н'),
-              gift(309, 'Валуйки', 'gift49.png', 'ruda', 10),
-              gift(793, 'Легомэн', 'gift84.png', 'tugriki', 1500),
-              gift(794, 'Чашка кофе', 'gift83.png', 'tugriki', 1500),
-              gift(795, 'Телескоп', 'gift85.png', 'tugriki', 1500),
-              gift(1094, 'Бодрящий коктейль', 'gift101.png', 'tugriki', 1500),
-              gift(3921, 'Чай в подстаканнике', 'gift173.png', 'tugriki', 1500),
-              gift(670, 'Респиратор', 'gift74.png', 'ruda', 9),
-              gift(671, 'Противогаз', 'gift75.png', 'ruda', 9),
-              gift(5640, 'Чудесная ромашка', 'git160.png', 'honey', 2),
-              gift(765, 'Малиновый торт', 'gift80.png', 'tugriki', 1000),
-              gift(770, 'Вечная ипотека', 'gift78.png', 'tugriki', 2000),
-              gift(773, 'Поэзия гербер', 'gift77.png', 'tugriki', 1000),
-              gift(3912, 'Злой зелёный баг', 'gift172.png', 'mixed', '100т+10р'),
-              gift(3913, 'Маленький совёнок', 'gift174.png', 'mixed', '1500т+15р'),
-              gift(3914, 'Кожаная плетка', 'gift175.png', 'ruda', 10),
-              gift(329, 'Долой!', 'gift51.png', 'honey', 5),
-              gift(1331, 'Мохито', 'gift148.png', 'ruda', 2),
-              gift(1332, 'Сарделька', 'gift144.png', 'ruda', 2),
-              gift(1333, 'Чемоданное настроение', 'gift147.png', 'ruda', 2),
-              gift(1334, 'Красная панда', 'gift145.png', 'ruda', 2),
-              gift(3910, 'Белая ленточка', 'gift170.png', 'mixed', '1000т+5р'),
-              gift(3919, 'Букет лилий', 'gift180.png', 'ruda', 15),
-              gift(3920, 'Букетик ирисов', 'gift181.png', 'ruda', 5),
-              gift(1047, 'Наручники', 'gift126.png', 'mixed', '500т+5р'),
-              gift(1049, 'Трусики «Хэллоу Банни»', 'gift123.png', 'mixed', '500т+5р'),
-              gift(1050, 'Пингви', 'gift120.png', 'tugriki', 1000),
-              gift(2879, 'Ну почему?', 'gifts/why2.png', 'honey', 1),
-              gift(2880, 'Будь мужиком!', 'gifts/bud2.png', 'honey', 1),
-              gift(2881, 'Проблемы?', 'gifts/trol2.png', 'honey', 1),
-              gift(2882, 'Ну ладно', 'gifts/okay2.png', 'honey', 1),
-              gift(2883, 'А-а-а-а-а-а-а!', 'gifts/fuu2.png', 'honey', 1),
-              gift(2884, 'В восторге!', 'gifts/tears2.png', 'honey', 1),
-              gift(2885, 'Да мне пофиг!', 'gifts/pofig2.png', 'honey', 1),
-              gift(2886, 'Пришел, увидел, победил!', 'gifts/yeah2.png', 'honey', 1),
-              gift(2950, 'Всегда одинок', 'gifts/forever-alone.png', 'honey', 1),
-              gift(3916, 'Подброшенный бюстгальтер', 'gift177.png', 'mixed', '500т+5р'),
-              gift(55, 'Плюшевый мишка', 'gift5.png', 'ruda', 5),
-              gift(56, 'Сердечко', 'gift2.png', 'honey', 15),
-              gift(206, 'Тэдди Бир', 'gift28.png', 'honey', 10),
-              gift(208, 'Миллион алых роз', 'gift32.png', 'honey', 10),
-              gift(308, 'Зажигалка «Зикко»', 'gift46.png', 'honey', 10),
-              gift(854, 'Приятная посылка', 'gift86.png', 'ruda', 3),
-              gift(855, 'Ямайка-майка', 'gift87.png', 'tugriki', 1000),
-              gift(856, 'Вантус', 'gift88.png', 'ruda', 3),
-              gift(857, 'Веер', 'gift89.png', 'ruda', 5),
-              gift(858, 'Подлые кости', 'gift90.png', 'tugriki', 1000),
-              gift(859, 'Противорадиационный кактус', 'gift91.png', 'tugriki', 1000),
-              gift(860, 'Шампанское', 'gift92.png', 'ruda', 5),
-              gift(861, 'Серп и молот', 'gift93.png', 'ruda', 5),
-              gift(862, 'Шильдик с харлея', 'gift94.png', 'ruda', 5),
-              gift(863, 'Пацифик', 'gift95.png', 'ruda', 7),
-              gift(864, 'Инь-Ян', 'gift96.png', 'ruda', 7),
-              gift(1048, 'Тюльпаны', 'gift122.png', 'tugriki', 1500),
-              gift(3911, 'Плюшевый щенок', 'gift171.png', 'mixed', '300т+3р'),
-              gift(3917, 'Игрушечная машинка', 'gift178.png', 'mixed', '100т+3р'),
-              gift(3918, 'Косметичка', 'gift179.png', 'mixed', '3000т+3р'),
-              gift(54, 'Роза', 'gift3.png', 'ruda', 5),
-              gift(57, 'Черная метка', 'gift4.png', 'ruda', 5),
-              gift(58, 'Кружка пива', 'gift1.png', 'honey', 5),
-              gift(766, 'Чемодан денег', 'gift81.png', 'ruda', 5),
-              gift(767, 'Радость соседей', 'gift79.png', 'ruda', 7),
-              gift(774, 'Желтые тюльпаны', 'gift76.png', 'ruda', 7),
-              gift(776, 'Загадочные фиолетики', 'gift82.png', 'ruda', 3),
-              gift(1051, 'Пудреница', 'gift119.png', 'mixed', '200т+3р'),
-              gift(1052, 'Розовый фламинго', 'gift125.png', 'tugriki', 1000),
-              gift(1053, 'Птенчик', 'gift124.png', 'tugriki', 1000),
-              gift(330, 'Шарике!', 'gift55.png', 'ruda', 2),
-              gift(331, 'Шарике!', 'gift56.png', 'ruda', 2),
-              gift(332, 'Шарике!', 'gift57.png', 'ruda', 2),
-              gift(353, 'Фом-фингер', 'gift66.png', 'honey', 5),
-              gift(1095, 'Крабс', 'gift128.png', 'tugriki', 1000),
-              gift(1096, 'Пчелка', 'gift100.png', 'tugriki', 1000),
-              gift(10394, 'Злой Гений', 'gifts/newbad1.png', 'power_points', 800),
-              gift(10395, 'Очень ч0рная Метка', 'gifts/newbad2.png', 'power_points', 1500),
-              gift(77, 'Заяц несудьбы', 'gift6.png', 'honey', 10),
-              gift(3915, 'Вуглускр', 'gift176.png', 'mixed', '1500т+5р'),
-              gift(1046, 'Мимоза', 'gift127.png', 'tugriki', 500)
-          ]);
+      const PAY_RU = { honey: 'мёд', neft: 'нефть', ruda: 'руда', tugriki: 'тугр.', power_points: 'ОС', mixed: 'смесь', star: 'звездочки', badge: 'жетоны', mobila: 'мобилы', 'pet-golden': 'медальки', debt_points: 'долги', patriotism_points: 'патриотизм', travelcoin: 'монеты впечатлений', copter_chip: 'микрочипы', 'tooth-white': 'белые зубы', 'tooth-golden': 'золотые зубы' };
+      const PAY_CLASS = { honey: 'med', neft: 'neft', ruda: 'ruda', tugriki: 'tugriki', power_points: 'power', mixed: 'mixed', star: 'star', badge: 'badge', mobila: 'mobila', 'pet-golden': 'pet-golden', debt_points: 'debt_points', patriotism_points: 'patriotism_points', travelcoin: 'travelcoin', copter_chip: 'copter_chip', 'tooth-white': 'tooth-white', 'tooth-golden': 'tooth-golden' };
 
+      /* ========================= УТИЛИТЫ ХРАНЕНИЯ ========================= */
       function loadJson(key, fallback) {
-          try {
-              const v = JSON.parse(localStorage.getItem(key) || 'null');
-              return v && typeof v === 'object' ? v : fallback;
-          } catch (e) { return fallback; }
+          try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v && typeof v === 'object' ? v : fallback; } catch (e) { return fallback; }
       }
-      function saveJson(key, val) {
-          try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+      function saveJson(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {} }
+
+      function itemKey(section, id) { return String(section) + ':' + String(id); }
+
+      function parsePrice(text) {
+          if (text == null) return '';
+          const t = String(text).replace(/\s+/g, ' ').trim();
+          const m = t.match(/([\d\s.,]+)\s*(руб|р|туг|тг|нефт|руд|медо|mёд|honey|neft|ruda|tugriki|power_points|звезд|жетон|мобил|медаль|держав)/i);
+          return m ? m[0] : t;
       }
 
-      function itemKey(it) {
-          return String(it.section || 'pharmacy') + ':' + String(it.id);
+      function detectPay(li) {
+          const html = li.innerHTML || '';
+          const lower = html.toLowerCase();
+          const order = ['honey', 'neft', 'ruda', 'tugriki', 'power_points', 'mixed', 'star', 'badge', 'mobila', 'pet-golden', 'debt_points', 'patriotism_points', 'travelcoin', 'copter_chip', 'tooth-white', 'tooth-golden'];
+          const clsMap = { honey: 'med', neft: 'neft', ruda: 'ruda', tugriki: 'tugriki', power_points: 'power_points', mixed: 'mixed', star: 'star', badge: 'badge', mobila: 'mobila', 'pet-golden': 'pet-golden', debt_points: 'debt_points', patriotism_points: 'patriotism_points', travelcoin: 'travelcoin', copter_chip: 'copter_chip', 'tooth-white': 'tooth-white', 'tooth-golden': 'tooth-golden' };
+          const found = order.filter(p => lower.indexOf('class="' + clsMap[p]) >= 0 || lower.indexOf('class=\'' + clsMap[p]) >= 0);
+          if (found.length > 1) return 'mixed';
+          return found[0] || '';
       }
 
-      function loadExtra() {
-          const v = loadJson(LS_EXTRA, null);
-          if (v && typeof v === 'object' && !Array.isArray(v)) {
-              return {
-                  pharmacy: (v.pharmacy && typeof v.pharmacy === 'object' && !Array.isArray(v.pharmacy)) ? v.pharmacy : {},
-                  gifts: (v.gifts && typeof v.gifts === 'object' && !Array.isArray(v.gifts)) ? v.gifts : {}
-              };
-          }
-          return { pharmacy: {}, gifts: {} };
+      function fetchPriceFromLi(li) {
+          const sel = '.med, .neft, .ruda, .tugriki, .star, .badge, .power_points, .honey, .mobila, .pet-golden, .debt_points, .patriotism_points, .travelcoin, .copter_chip, .tooth-white, .tooth-golden, [class*="med"], [class*="neft"], [class*="ruda"], [class*="tugriki"], [class*="star"], [class*="badge"], [class*="power_points"], [class*="debt_points"], [class*="patriotism_points"], [class*="travelcoin"], [class*="copter_chip"], [class*="tooth-"]';
+          const el = li.querySelector(sel);
+          if (el) return parsePrice(el.textContent);
+          const pm = (li.textContent || '').match(/(\d[\d\s.,]*)\s*(руб|р|туг|тг|нефт|руд|медо|mёд|honey|neft|ruda|tugriki|power_points|звезд|жетон|мобил|медаль|держав)/i);
+          if (pm) return pm[0];
+          return '';
       }
 
-      function migrateQty(raw) {
-          const out = {};
-          const byId = Object.create(null);
-          BUILTIN.forEach((it) => {
-              if (!byId[it.id]) byId[it.id] = [];
-              if (byId[it.id].indexOf(it.section) < 0) byId[it.id].push(it.section);
-          });
-          Object.keys(raw || {}).forEach((k) => {
-              const n = parseInt(raw[k], 10) || 0;
-              if (n <= 0) return;
-              if (k.indexOf(':') >= 0) {
-                  out[k] = n;
-                  return;
+      /* ========================= СКАНИРОВАНИЕ КАТАЛОГА ========================= */
+      function scanShopDoc(doc, sectionKey) {
+          const found = [];
+          const selAll = 'li.object[rel]';
+          const selBerezka = '#content.shop li.object[rel], ul.objects li.object[rel]';
+          const selGifts = 'ul.objects.shop-objects li.object[rel], li.object[rel][data-gift-category]';
+          const selector = sectionKey === 'berezka' ? selBerezka : (sectionKey === 'gifts' ? selGifts : selAll);
+          doc.querySelectorAll(selector).forEach((li) => {
+              const id = (li.getAttribute('rel') || '').trim();
+              if (!id) return;
+              const nameEl = li.querySelector('h2, .name, .object-name, .title');
+              let imgEl = null;
+              if (sectionKey === 'berezka') {
+                  imgEl = li.querySelector('i.thumb img, .thumb img') || li.querySelector('img');
+              } else {
+                  imgEl = li.querySelector('img');
               }
-              const secs = byId[k] || [];
-              if (secs.length === 1) out[secs[0] + ':' + k] = n;
+              const countEl = li.querySelector('.count, .amount, .qty, .quantity, [class*="count"], [class*="amount"]');
+              let name = (nameEl && nameEl.textContent) ? nameEl.textContent.replace(/\s+/g, ' ').trim() : ('#' + id);
+              let img = imgEl ? (imgEl.getAttribute('src') || imgEl.getAttribute('data-src') || '') : '';
+              if (img && img.indexOf('http') !== 0 && img.indexOf('/') !== 0) img = '/@/images/obj/' + img;
+              let qty = '';
+              if (countEl) {
+                  const cm = (countEl.textContent || '').match(/(\d+)/);
+                  if (cm) qty = cm[1];
+              }
+              const pay = detectPay(li);
+              const price = fetchPriceFromLi(li);
+              found.push({ id, section: sectionKey, kind: sectionKey === 'gifts' ? 'present' : 'buy', name, img, pay, price, qty, source: 'scan' });
           });
-          return out;
+          return found;
       }
 
-      let qtyMap = loadJson(LS_QTY, null);
-      if (!qtyMap || typeof qtyMap !== 'object' || Array.isArray(qtyMap)) {
-          qtyMap = migrateQty(loadJson(LS_QTY_OLD, {}));
-          saveJson(LS_QTY, qtyMap);
-      } else {
-          qtyMap = migrateQty(qtyMap);
+      async function fetchSectionCatalog(section) {
+          let text = '';
+          try {
+              let res = null;
+              if (typeof GM_fetch === 'function') {
+                  res = await GM_fetch(section.url, { method: 'GET' });
+              } else {
+                  res = await fetch(section.url, { credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+              }
+              if (!res || !res.ok) {
+                  console.warn('[tcshop] scan ' + section.key + ': HTTP ' + (res ? res.status : 'no-response'));
+                  return [];
+              }
+              text = await res.text();
+          } catch (e) {
+              console.warn('[tcshop] scan failed for ' + section.key, e);
+              return [];
+          }
+          try {
+              const doc = new DOMParser().parseFromString(text, 'text/html');
+              return scanShopDoc(doc, section.key);
+          } catch (e) {
+              console.warn('[tcshop] parse failed for ' + section.key, e);
+              return [];
+          }
       }
-      let cfg = Object.assign({ allowHoney: false, tab: 'pharmacy', onlyPicked: false, q: '', minimized: false }, loadJson(LS_CFG, {}));
-      if (cfg.tab !== 'gifts' && cfg.tab !== 'pharmacy') cfg.tab = 'pharmacy';
-      let extraBySection = loadExtra();
 
-      function catalog() {
-          const byKey = Object.create(null);
-          BUILTIN.forEach((it) => { byKey[itemKey(it)] = Object.assign({}, it); });
-          ['pharmacy', 'gifts'].forEach((sec) => {
-              const bag = extraBySection[sec] || {};
-              Object.keys(bag).forEach((id) => {
-                  const it = bag[id];
-                  if (!it) return;
-                  const row = Object.assign({}, it, {
-                      id: String(id),
-                      section: sec,
-                      kind: sec === 'gifts' ? 'present' : 'buy'
-                  });
-                  const k = itemKey(row);
-                  byKey[k] = Object.assign({}, byKey[k] || {}, row, { section: sec, kind: row.kind });
-              });
+      /* ========================= ОБРАЗЦЫ КАТАЛОГА (fallback, если живая витрина недоступна) ========================= */
+      const SAMPLE_CATALOG = {
+          pharmacy: [
+              { id: '52', section: 'pharmacy', kind: 'buy', name: 'Пяни', img: '/@/images/obj/drugs3.png', pay: 'med', price: '9 мёд', qty: '', source: 'sample' },
+              { id: '53', section: 'pharmacy', kind: 'buy', name: 'Волшебный творожок', img: '/@/images/obj/drugs2.png', pay: 'med', price: '9 мёд', qty: '', source: 'sample' },
+              { id: '12377', section: 'pharmacy', kind: 'buy', name: 'Пончик +Здоровье', img: '/@/images/obj/drugs290.png', pay: 'neft', price: '200 нефт', qty: '', source: 'sample' },
+              { id: '12378', section: 'pharmacy', kind: 'buy', name: 'Пончик +Сила', img: '/@/images/obj/drugs291.png', pay: 'neft', price: '200 нефт', qty: '', source: 'sample' },
+              { id: '12379', section: 'pharmacy', kind: 'buy', name: 'Пончик +Ловкость', img: '/@/images/obj/drugs292.png', pay: 'neft', price: '200 нефт', qty: '', source: 'sample' },
+              { id: '12380', section: 'pharmacy', kind: 'buy', name: 'Пончик +Выносливость', img: '/@/images/obj/drugs293.png', pay: 'neft', price: '200 нефт', qty: '', source: 'sample' },
+              { id: '12381', section: 'pharmacy', kind: 'buy', name: 'Пончик +Хитрость', img: '/@/images/obj/drugs294.png', pay: 'neft', price: '200 нефт', qty: '', source: 'sample' },
+              { id: '12382', section: 'pharmacy', kind: 'buy', name: 'Пончик +Внимательность', img: '/@/images/obj/drugs295.png', pay: 'neft', price: '200 нефт', qty: '', source: 'sample' },
+              { id: '7882', section: 'pharmacy', kind: 'buy', name: 'Чупа-чупс +Здоровье', img: '/@/images/obj/drugs252.png', pay: 'neft', price: '80 нефт', qty: '', source: 'sample' },
+              { id: '7883', section: 'pharmacy', kind: 'buy', name: 'Чупа-чупс +Сила', img: '/@/images/obj/drugs253.png', pay: 'neft', price: '80 нефт', qty: '', source: 'sample' },
+              { id: '7884', section: 'pharmacy', kind: 'buy', name: 'Чупа-чупс +Ловкость', img: '/@/images/obj/drugs254.png', pay: 'neft', price: '80 нефт', qty: '', source: 'sample' },
+              { id: '7885', section: 'pharmacy', kind: 'buy', name: 'Чупа-чупс +Выносливость', img: '/@/images/obj/drugs255.png', pay: 'neft', price: '80 нефт', qty: '', source: 'sample' },
+              { id: '7886', section: 'pharmacy', kind: 'buy', name: 'Чупа-чупс +Хитрость', img: '/@/images/obj/drugs256.png', pay: 'neft', price: '80 нефт', qty: '', source: 'sample' },
+              { id: '7887', section: 'pharmacy', kind: 'buy', name: 'Чупа-чупс +Внимательность', img: '/@/images/obj/drugs257.png', pay: 'neft', price: '80 нефт', qty: '', source: 'sample' },
+              { id: '5860', section: 'pharmacy', kind: 'buy', name: 'Трубочка с кремом +Здоровье', img: '/@/images/obj/drugs238.png', pay: 'neft', price: '55 нефт', qty: '', source: 'sample' },
+              { id: '5861', section: 'pharmacy', kind: 'buy', name: 'Трубочки с кремом +Сила', img: '/@/images/obj/drugs235.png', pay: 'neft', price: '55 нефт', qty: '', source: 'sample' },
+              { id: '5862', section: 'pharmacy', kind: 'buy', name: 'Трубочки с кремом +Ловкость', img: '/@/images/obj/drugs237.png', pay: 'neft', price: '55 нефт', qty: '', source: 'sample' },
+              { id: '5863', section: 'pharmacy', kind: 'buy', name: 'Трубочки с кремом +Выносливость', img: '/@/images/obj/drugs239.png', pay: 'neft', price: '55 нефт', qty: '', source: 'sample' },
+              { id: '5864', section: 'pharmacy', kind: 'buy', name: 'Трубочки с кремом +Хитрость', img: '/@/images/obj/drugs234.png', pay: 'neft', price: '55 нефт', qty: '', source: 'sample' },
+              { id: '5865', section: 'pharmacy', kind: 'buy', name: 'Трубочки с кремом +Внимательность', img: '/@/images/obj/drugs236.png', pay: 'neft', price: '55 нефт', qty: '', source: 'sample' },
+              { id: '5853', section: 'pharmacy', kind: 'buy', name: 'Ментос +Здоровье', img: '/@/images/obj/drugs244.png', pay: 'ruda', price: '22 руда', qty: '', source: 'sample' },
+              { id: '5854', section: 'pharmacy', kind: 'buy', name: 'Ментос +Сила', img: '/@/images/obj/drugs240.png', pay: 'ruda', price: '22 руда', qty: '', source: 'sample' },
+              { id: '5855', section: 'pharmacy', kind: 'buy', name: 'Ментос +Ловкость', img: '/@/images/obj/drugs243.png', pay: 'ruda', price: '22 руда', qty: '', source: 'sample' },
+              { id: '5856', section: 'pharmacy', kind: 'buy', name: 'Ментос +Выносливость', img: '/@/images/obj/drugs245.png', pay: 'ruda', price: '22 руда', qty: '', source: 'sample' },
+              { id: '5857', section: 'pharmacy', kind: 'buy', name: 'Ментос +Хитрость', img: '/@/images/obj/drugs241.png', pay: 'ruda', price: '22 руда', qty: '', source: 'sample' },
+              { id: '5858', section: 'pharmacy', kind: 'buy', name: 'Ментос +Внимательность', img: '/@/images/obj/drugs242.png', pay: 'ruda', price: '22 руда', qty: '', source: 'sample' },
+              { id: '3898', section: 'pharmacy', kind: 'buy', name: 'Фруктовая корзинка +Выносливость', img: '/@/images/obj/drugs233.png', pay: 'neft', price: '50 нефт', qty: '', source: 'sample' },
+              { id: '3899', section: 'pharmacy', kind: 'buy', name: 'Фруктовая корзинка +Хитрость', img: '/@/images/obj/drugs229.png', pay: 'neft', price: '50 нефт', qty: '', source: 'sample' },
+              { id: '3900', section: 'pharmacy', kind: 'buy', name: 'Фруктовая корзинка +Внимательность', img: '/@/images/obj/drugs230.png', pay: 'neft', price: '50 нефт', qty: '', source: 'sample' },
+              { id: '3907', section: 'pharmacy', kind: 'buy', name: 'Фруктовая корзинка +Здоровье', img: '/@/images/obj/drugs232.png', pay: 'neft', price: '50 нефт', qty: '', source: 'sample' },
+              { id: '3908', section: 'pharmacy', kind: 'buy', name: 'Фруктовая корзинка +Сила', img: '/@/images/obj/drugs228.png', pay: 'neft', price: '50 нефт', qty: '', source: 'sample' },
+              { id: '3909', section: 'pharmacy', kind: 'buy', name: 'Фруктовая корзинка +Ловкость', img: '/@/images/obj/drugs231.png', pay: 'neft', price: '50 нефт', qty: '', source: 'sample' },
+              { id: '3901', section: 'pharmacy', kind: 'buy', name: 'Жевательный червячок +Здоровье', img: '/@/images/obj/drugs226.png', pay: 'ruda', price: '20 руда', qty: '', source: 'sample' },
+              { id: '3902', section: 'pharmacy', kind: 'buy', name: 'Жевательный червячок +Сила', img: '/@/images/obj/drugs222.png', pay: 'ruda', price: '20 руда', qty: '', source: 'sample' },
+              { id: '3903', section: 'pharmacy', kind: 'buy', name: 'Жевательный червячок +Ловкость', img: '/@/images/obj/drugs225.png', pay: 'ruda', price: '20 руда', qty: '', source: 'sample' },
+              { id: '3904', section: 'pharmacy', kind: 'buy', name: 'Жевательный червячок +Выносливость', img: '/@/images/obj/drugs227.png', pay: 'ruda', price: '20 руда', qty: '', source: 'sample' },
+              { id: '3905', section: 'pharmacy', kind: 'buy', name: 'Жевательный червячок +Хитрость', img: '/@/images/obj/drugs223.png', pay: 'ruda', price: '20 руда', qty: '', source: 'sample' },
+              { id: '3906', section: 'pharmacy', kind: 'buy', name: 'Жевательный червячок +Внимательность', img: '/@/images/obj/drugs224.png', pay: 'ruda', price: '20 руда', qty: '', source: 'sample' },
+              { id: '3596', section: 'pharmacy', kind: 'buy', name: 'Иностранная жвачка +Здоровье', img: '/@/images/obj/drugs208.png', pay: 'neft', price: '45 нефт', qty: '', source: 'sample' },
+              { id: '3597', section: 'pharmacy', kind: 'buy', name: 'Иностранная жвачка +Сила', img: '/@/images/obj/drugs204.png', pay: 'neft', price: '45 нефт', qty: '', source: 'sample' },
+              { id: '3598', section: 'pharmacy', kind: 'buy', name: 'Иностранная жвачка +Ловкость', img: '/@/images/obj/drugs207.png', pay: 'neft', price: '45 нефт', qty: '', source: 'sample' },
+              { id: '3599', section: 'pharmacy', kind: 'buy', name: 'Иностранная жвачка +Выносливость', img: '/@/images/obj/drugs209.png', pay: 'neft', price: '45 нефт', qty: '', source: 'sample' },
+              { id: '3600', section: 'pharmacy', kind: 'buy', name: 'Иностранная жвачка +Хитрость', img: '/@/images/obj/drugs205.png', pay: 'neft', price: '45 нефт', qty: '', source: 'sample' },
+              { id: '3601', section: 'pharmacy', kind: 'buy', name: 'Иностранная жвачка +Внимательность', img: '/@/images/obj/drugs206.png', pay: 'neft', price: '45 нефт', qty: '', source: 'sample' },
+              { id: '3602', section: 'pharmacy', kind: 'buy', name: 'Отечественная жвачка +Здоровье', img: '/@/images/obj/drugs214.png', pay: 'ruda', price: '18 руда', qty: '', source: 'sample' },
+              { id: '3603', section: 'pharmacy', kind: 'buy', name: 'Отечественная жвачка +Сила', img: '/@/images/obj/drugs210.png', pay: 'ruda', price: '18 руда', qty: '', source: 'sample' },
+              { id: '3604', section: 'pharmacy', kind: 'buy', name: 'Отечественная жвачка +Ловкость', img: '/@/images/obj/drugs213.png', pay: 'ruda', price: '18 руда', qty: '', source: 'sample' },
+              { id: '3605', section: 'pharmacy', kind: 'buy', name: 'Отечественная жвачка +Выносливость', img: '/@/images/obj/drugs215.png', pay: 'ruda', price: '18 руда', qty: '', source: 'sample' },
+              { id: '3606', section: 'pharmacy', kind: 'buy', name: 'Отечественная жвачка +Хитрость', img: '/@/images/obj/drugs211.png', pay: 'ruda', price: '18 руда', qty: '', source: 'sample' },
+              { id: '3607', section: 'pharmacy', kind: 'buy', name: 'Отечественная жвачка +Внимательность', img: '/@/images/obj/drugs212.png', pay: 'ruda', price: '18 руда', qty: '', source: 'sample' },
+              { id: '3333', section: 'pharmacy', kind: 'buy', name: 'Вкусный единорожек +Здоровье', img: '/@/images/obj/drugs180.png', pay: 'neft', price: '40 нефт', qty: '', source: 'sample' },
+              { id: '3334', section: 'pharmacy', kind: 'buy', name: 'Вкусный единорожек +Сила', img: '/@/images/obj/drugs181.png', pay: 'neft', price: '40 нефт', qty: '', source: 'sample' },
+              { id: '3335', section: 'pharmacy', kind: 'buy', name: 'Вкусный единорожек +Ловкость', img: '/@/images/obj/drugs182.png', pay: 'neft', price: '40 нефт', qty: '', source: 'sample' },
+              { id: '3336', section: 'pharmacy', kind: 'buy', name: 'Вкусный единорожек +Выносливость', img: '/@/images/obj/drugs183.png', pay: 'neft', price: '40 нефт', qty: '', source: 'sample' },
+              { id: '3337', section: 'pharmacy', kind: 'buy', name: 'Вкусный единорожек +Хитрость', img: '/@/images/obj/drugs184.png', pay: 'neft', price: '40 нефт', qty: '', source: 'sample' },
+              { id: '3338', section: 'pharmacy', kind: 'buy', name: 'Вкусный единорожек +Внимательность', img: '/@/images/obj/drugs185.png', pay: 'neft', price: '40 нефт', qty: '', source: 'sample' },
+              { id: '3339', section: 'pharmacy', kind: 'buy', name: 'Эклер +Здоровье', img: '/@/images/obj/drugs186.png', pay: 'ruda', price: '16 руда', qty: '', source: 'sample' },
+              { id: '3340', section: 'pharmacy', kind: 'buy', name: 'Эклер +Сила', img: '/@/images/obj/drugs187.png', pay: 'ruda', price: '16 руда', qty: '', source: 'sample' },
+              { id: '3341', section: 'pharmacy', kind: 'buy', name: 'Эклер +Ловкость', img: '/@/images/obj/drugs188.png', pay: 'ruda', price: '16 руда', qty: '', source: 'sample' },
+              { id: '3342', section: 'pharmacy', kind: 'buy', name: 'Эклер +Выносливость', img: '/@/images/obj/drugs189.png', pay: 'ruda', price: '16 руда', qty: '', source: 'sample' },
+              { id: '3343', section: 'pharmacy', kind: 'buy', name: 'Эклер +Хитрость', img: '/@/images/obj/drugs190.png', pay: 'ruda', price: '16 руда', qty: '', source: 'sample' },
+              { id: '3344', section: 'pharmacy', kind: 'buy', name: 'Эклер +Внимательность', img: '/@/images/obj/drugs191.png', pay: 'ruda', price: '16 руда', qty: '', source: 'sample' },
+              { id: '3240', section: 'pharmacy', kind: 'buy', name: 'Шоколадные плитки +Здоровье', img: '/@/images/obj/drugs167.png', pay: 'neft', price: '30 нефт', qty: '', source: 'sample' },
+              { id: '3241', section: 'pharmacy', kind: 'buy', name: 'Шоколадные плитки +Сила', img: '/@/images/obj/drugs168.png', pay: 'neft', price: '30 нефт', qty: '', source: 'sample' },
+              { id: '3242', section: 'pharmacy', kind: 'buy', name: 'Шоколадные плитки +Ловкость', img: '/@/images/obj/drugs169.png', pay: 'neft', price: '30 нефт', qty: '', source: 'sample' },
+              { id: '3243', section: 'pharmacy', kind: 'buy', name: 'Шоколадные плитки +Выносливость', img: '/@/images/obj/drugs170.png', pay: 'neft', price: '30 нефт', qty: '', source: 'sample' },
+              { id: '3244', section: 'pharmacy', kind: 'buy', name: 'Шоколадные плитки +Хитрость', img: '/@/images/obj/drugs171.png', pay: 'neft', price: '30 нефт', qty: '', source: 'sample' },
+              { id: '3245', section: 'pharmacy', kind: 'buy', name: 'Шоколадные плитки +Внимательность', img: '/@/images/obj/drugs172.png', pay: 'neft', price: '30 нефт', qty: '', source: 'sample' },
+              { id: '3246', section: 'pharmacy', kind: 'buy', name: 'Розочка +Здоровье', img: '/@/images/obj/drugs173.png', pay: 'ruda', price: '12 руда', qty: '', source: 'sample' },
+              { id: '3247', section: 'pharmacy', kind: 'buy', name: 'Розочка +Сила', img: '/@/images/obj/drugs174.png', pay: 'ruda', price: '12 руда', qty: '', source: 'sample' },
+              { id: '3248', section: 'pharmacy', kind: 'buy', name: 'Розочка +Ловкость', img: '/@/images/obj/drugs175.png', pay: 'ruda', price: '12 руда', qty: '', source: 'sample' },
+              { id: '3249', section: 'pharmacy', kind: 'buy', name: 'Розочка +Выносливость', img: '/@/images/obj/drugs176.png', pay: 'ruda', price: '12 руда', qty: '', source: 'sample' },
+              { id: '3250', section: 'pharmacy', kind: 'buy', name: 'Розочка +Хитрость', img: '/@/images/obj/drugs177.png', pay: 'ruda', price: '12 руда', qty: '', source: 'sample' },
+              { id: '3251', section: 'pharmacy', kind: 'buy', name: 'Розочка +Внимательность', img: '/@/images/obj/drugs178.png', pay: 'ruda', price: '12 руда', qty: '', source: 'sample' },
+              { id: '3060', section: 'pharmacy', kind: 'buy', name: 'Рулеты +Здоровье', img: '/@/images/obj/drugs163.png', pay: 'neft', price: '25 нефт', qty: '', source: 'sample' },
+              { id: '3061', section: 'pharmacy', kind: 'buy', name: 'Рулеты +Сила', img: '/@/images/obj/drugs165.png', pay: 'neft', price: '25 нефт', qty: '', source: 'sample' },
+              { id: '3062', section: 'pharmacy', kind: 'buy', name: 'Рулеты +Ловкость', img: '/@/images/obj/drugs161.png', pay: 'neft', price: '25 нефт', qty: '', source: 'sample' },
+              { id: '3063', section: 'pharmacy', kind: 'buy', name: 'Рулеты +Выносливость', img: '/@/images/obj/drugs166.png', pay: 'neft', price: '25 нефт', qty: '', source: 'sample' },
+              { id: '3064', section: 'pharmacy', kind: 'buy', name: 'Рулеты +Хитрость', img: '/@/images/obj/drugs164.png', pay: 'neft', price: '25 нефт', qty: '', source: 'sample' },
+              { id: '3065', section: 'pharmacy', kind: 'buy', name: 'Рулеты +Внимательность', img: '/@/images/obj/drugs162.png', pay: 'neft', price: '25 нефт', qty: '', source: 'sample' },
+              { id: '3054', section: 'pharmacy', kind: 'buy', name: 'Кругляши +Здоровье', img: '/@/images/obj/drugs157.png', pay: 'ruda', price: '9 руда', qty: '', source: 'sample' },
+              { id: '3055', section: 'pharmacy', kind: 'buy', name: 'Кругляши +Сила', img: '/@/images/obj/drugs159.png', pay: 'ruda', price: '9 руда', qty: '', source: 'sample' },
+              { id: '3056', section: 'pharmacy', kind: 'buy', name: 'Кругляши +Ловкость', img: '/@/images/obj/drugs155.png', pay: 'ruda', price: '9 руда', qty: '', source: 'sample' },
+              { id: '3057', section: 'pharmacy', kind: 'buy', name: 'Кругляши +Выносливость', img: '/@/images/obj/drugs160.png', pay: 'ruda', price: '9 руда', qty: '', source: 'sample' },
+              { id: '3058', section: 'pharmacy', kind: 'buy', name: 'Кругляши +Хитрость', img: '/@/images/obj/drugs158.png', pay: 'ruda', price: '9 руда', qty: '', source: 'sample' },
+              { id: '3059', section: 'pharmacy', kind: 'buy', name: 'Кругляши +Внимательность', img: '/@/images/obj/drugs156.png', pay: 'ruda', price: '9 руда', qty: '', source: 'sample' },
+              { id: '2609', section: 'pharmacy', kind: 'buy', name: 'Пралинетки +Здоровье', img: '/@/images/obj/drugs142.png', pay: 'ruda', price: '3 руда', qty: '', source: 'sample' },
+              { id: '2610', section: 'pharmacy', kind: 'buy', name: 'Пралинетки +Сила', img: '/@/images/obj/drugs146.png', pay: 'ruda', price: '3 руда', qty: '', source: 'sample' },
+              { id: '2611', section: 'pharmacy', kind: 'buy', name: 'Пралинетки +Ловкость', img: '/@/images/obj/drugs143.png', pay: 'ruda', price: '3 руда', qty: '', source: 'sample' },
+              { id: '2612', section: 'pharmacy', kind: 'buy', name: 'Пралинетки +Выносливость', img: '/@/images/obj/drugs141.png', pay: 'ruda', price: '3 руда', qty: '', source: 'sample' },
+              { id: '2613', section: 'pharmacy', kind: 'buy', name: 'Пралинетки +Хитрость', img: '/@/images/obj/drugs145.png', pay: 'ruda', price: '3 руда', qty: '', source: 'sample' },
+              { id: '2614', section: 'pharmacy', kind: 'buy', name: 'Пралинетки +Внимательность', img: '/@/images/obj/drugs144.png', pay: 'ruda', price: '3 руда', qty: '', source: 'sample' },
+              { id: '84', section: 'pharmacy', kind: 'buy', name: 'Жвачка +Здоровье', img: '/@/images/obj/drugs6.png', pay: 'ruda', price: '12 руда', qty: '', source: 'sample' },
+              { id: '85', section: 'pharmacy', kind: 'buy', name: 'Жвачка +Сила', img: '/@/images/obj/drugs7.png', pay: 'ruda', price: '12 руда', qty: '', source: 'sample' },
+              { id: '86', section: 'pharmacy', kind: 'buy', name: 'Жвачка +Ловкость', img: '/@/images/obj/drugs8.png', pay: 'ruda', price: '12 руда', qty: '', source: 'sample' },
+              { id: '87', section: 'pharmacy', kind: 'buy', name: 'Жвачка +Выносливость', img: '/@/images/obj/drugs9.png', pay: 'ruda', price: '12 руда', qty: '', source: 'sample' },
+              { id: '88', section: 'pharmacy', kind: 'buy', name: 'Жвачка +Хитрость', img: '/@/images/obj/drugs10.png', pay: 'ruda', price: '12 руда', qty: '', source: 'sample' },
+              { id: '89', section: 'pharmacy', kind: 'buy', name: 'Жвачка +Внимательность', img: '/@/images/obj/drugs11.png', pay: 'ruda', price: '12 руда', qty: '', source: 'sample' },
+              { id: '51', section: 'pharmacy', kind: 'buy', name: 'Микстура', img: '/@/images/obj/drugs4.png', pay: 'tugriki', price: '100 тугр.', qty: '', source: 'sample' },
+              { id: '83', section: 'pharmacy', kind: 'buy', name: 'Сироп', img: '/@/images/obj/drugs5.png', pay: 'tugriki', price: '50 тугр.', qty: '', source: 'sample' },
+          ],
+          berezka: [
+              { id: '915', section: 'berezka', kind: 'buy', name: 'Икорка на черством хлебушке', img: '/@/images/obj/drugs101.png', pay: 'neft', price: '100 нефт + 10 мёд', qty: '', source: 'sample' },
+              { id: '2830', section: 'berezka', kind: 'buy', name: 'Роллы «Огурцовые»', img: '/@/images/obj/drugs148.png', pay: 'neft', price: '100 нефт + 10 мёд', qty: '', source: 'sample' },
+              { id: '920', section: 'berezka', kind: 'buy', name: 'Граната «Разрывная»', img: '/@/images/obj/weapon42.png', pay: 'neft', price: '100 нефт + 10 мёд', qty: '', source: 'sample' },
+              { id: '2829', section: 'berezka', kind: 'buy', name: 'Кластерная граната', img: '/@/images/obj/weapon63.png', pay: 'neft', price: '100 нефт + 10 мёд', qty: '', source: 'sample' },
+              { id: '366', section: 'berezka', kind: 'buy', name: 'Пицца «Пепперони»', img: '/@/images/obj/drugs70.png', pay: 'star', price: '20 звездочки + 20 мёд', qty: '', source: 'sample' },
+              { id: '1112', section: 'berezka', kind: 'buy', name: 'Дымовая шашка', img: '/@/images/obj/weapon53.png', pay: 'neft', price: '150 нефт + 15 мёд', qty: '', source: 'sample' },
+              { id: '365', section: 'berezka', kind: 'buy', name: 'Динамит «Ковбой»', img: '/@/images/obj/weapon31.png', pay: 'badge', price: '60 жетоны + 20 мёд', qty: '', source: 'sample' },
+              { id: '1065', section: 'berezka', kind: 'buy', name: 'Щит', img: '/@/images/obj/weapon51.png', pay: 'neft', price: '50 нефт + 5 мёд', qty: '', source: 'sample' },
+              { id: '1227', section: 'berezka', kind: 'buy', name: 'Стальной щит', img: '/@/images/obj/weapon56.png', pay: 'neft', price: '120 нефт + 12 мёд', qty: '', source: 'sample' },
+              { id: '1228', section: 'berezka', kind: 'buy', name: 'Бомба-вонючка', img: '/@/images/obj/weapon57.png', pay: 'tugriki', price: '20 тугр. + 100 нефт', qty: '', source: 'sample' },
+              { id: '362', section: 'berezka', kind: 'buy', name: 'Ройалбургер «Сумоист»', img: '/@/images/obj/drugs68.png', pay: 'star', price: '15 звездочки + 15 мёд', qty: '', source: 'sample' },
+              { id: '364', section: 'berezka', kind: 'buy', name: 'Бомба «Диверсант»', img: '/@/images/obj/weapon27.png', pay: 'badge', price: '45 жетоны + 15 мёд', qty: '', source: 'sample' },
+              { id: '361', section: 'berezka', kind: 'buy', name: 'Гамбургер «Обжорка»', img: '/@/images/obj/drugs67.png', pay: 'star', price: '10 звездочки + 10 мёд', qty: '', source: 'sample' },
+              { id: '363', section: 'berezka', kind: 'buy', name: 'Граната «На помощь!»', img: '/@/images/obj/weapon29.png', pay: 'badge', price: '30 жетоны + 10 мёд', qty: '', source: 'sample' },
+              { id: '2818', section: 'berezka', kind: 'buy', name: 'Полицейский свисток', img: '/@/images/obj/item28.png', pay: '', price: '', qty: '', source: 'sample' },
+              { id: '428', section: 'berezka', kind: 'buy', name: 'Хот-дог «Сасисыч»', img: '/@/images/obj/drugs69.png', pay: 'star', price: '5 звездочки + 5 мёд', qty: '', source: 'sample' },
+              { id: '865', section: 'berezka', kind: 'buy', name: 'Пробковая каска', img: '/@/images/obj/helmet.png', pay: 'mobila', price: '3 mobila + 1 мёд', qty: '', source: 'sample' },
+              { id: '866', section: 'berezka', kind: 'buy', name: 'Коварная пружина', img: '/@/images/obj/spring.png', pay: 'star', price: '25 звездочки + 1 мёд', qty: '', source: 'sample' },
+              { id: '358', section: 'berezka', kind: 'buy', name: 'Граната «Пионер»', img: '/@/images/obj/weapon30.png', pay: 'badge', price: '15 жетоны + 5 мёд', qty: '', source: 'sample' },
+              { id: '2817', section: 'berezka', kind: 'buy', name: 'Светошумовая граната', img: '/@/images/obj/weapon62.png', pay: '', price: '', qty: '', source: 'sample' },
+              { id: '429', section: 'berezka', kind: 'buy', name: 'Рупор', img: '/@/images/obj/rupor.png', pay: 'tooth-white', price: '5 tooth-white + 5 мёд', qty: '', source: 'sample' },
+              { id: '14771', section: 'berezka', kind: 'buy', name: 'Медовуха', img: '/@/images/obj/gifts2023/mead_64.png', pay: 'honey', price: '1 мёд', qty: '', source: 'sample' },
+              { id: '14604', section: 'berezka', kind: 'buy', name: 'Брат Михалыча', img: '/@/images/obj/gifts2023/bear_box_64.png', pay: 'travelcoin', price: '999 монеты впечатлений', qty: '', source: 'sample' },
+              { id: '14818', section: 'berezka', kind: 'buy', name: 'Ключ от Награда Противостояния', img: '/@/images/obj/box_sovet_2023_key.png', pay: 'star', price: '25 звездочки + 5 мёд', qty: '', source: 'sample' },
+              { id: '15654', section: 'berezka', kind: 'buy', name: 'Ключ от Сундуков Арены', img: '/@/images/obj/arena/key.png', pay: 'mobila', price: '99 мобилы + 5 мёд', qty: '', source: 'sample' },
+              { id: '13379', section: 'berezka', kind: 'buy', name: 'Ключи от Грузовика «Тесла» (Автопилот+)', img: '/@/images/obj/boxes/ap/tgruz.png', pay: 'debt_points', price: '350000 долги', qty: '', source: 'sample' },
+              { id: '13378', section: 'berezka', kind: 'buy', name: 'Улучшение для Патрульной машины (Автопилот+)', img: '/@/images/obj/boxes/ap/avtozac.png', pay: 'patriotism_points', price: '499999 патриотизм', qty: '', source: 'sample' },
+              { id: '13377', section: 'berezka', kind: 'buy', name: 'Ключи от Бронепоезда (Автопилот+)', img: '/@/images/obj/boxes/ap/bronevik.png', pay: 'debt_points', price: '350000 долги', qty: '', source: 'sample' },
+              { id: '13376', section: 'berezka', kind: 'buy', name: 'Ключи от Москвича (Автопилот+)', img: '/@/images/obj/boxes/ap/moskvich.png', pay: 'patriotism_points', price: '499999 патриотизм', qty: '', source: 'sample' },
+              { id: '13375', section: 'berezka', kind: 'buy', name: 'Ключи от Танка (Автопилот+)', img: '/@/images/obj/boxes/ap/tank.png', pay: 'debt_points', price: '350000 долги', qty: '', source: 'sample' },
+              { id: '13023', section: 'berezka', kind: 'buy', name: 'Ключи от Дэ-Лориана (Автопилот+)', img: '/@/images/obj/boxes/ap/delorian.png', pay: 'patriotism_points', price: '399000 патриотизм', qty: '', source: 'sample' },
+              { id: '13024', section: 'berezka', kind: 'buy', name: 'Ключи от Тигра (Автопилот+)', img: '/@/images/obj/boxes/ap/tiger.png', pay: 'patriotism_points', price: '399000 патриотизм', qty: '', source: 'sample' },
+              { id: '13025', section: 'berezka', kind: 'buy', name: 'Ключи от Чайки (Автопилот+)', img: '/@/images/obj/boxes/ap/chaika.png', pay: 'patriotism_points', price: '399000 патриотизм', qty: '', source: 'sample' },
+              { id: '13026', section: 'berezka', kind: 'buy', name: 'Ключи от Новогоднего Грузовика (Автопилот+)', img: '/@/images/obj/boxes/ap/nytruck.png', pay: 'patriotism_points', price: '399000 патриотизм', qty: '', source: 'sample' },
+              { id: '13027', section: 'berezka', kind: 'buy', name: 'Ключи от Эвакуатора (Автопилот+)', img: '/@/images/obj/boxes/ap/evacuate.png', pay: 'patriotism_points', price: '399000 патриотизм', qty: '', source: 'sample' },
+              { id: '13028', section: 'berezka', kind: 'buy', name: 'Ключи от «Автовоза» (Автопилот+)', img: '/@/images/obj/boxes/ap/avtovoz.png', pay: 'debt_points', price: '350000 долги', qty: '', source: 'sample' },
+              { id: '13029', section: 'berezka', kind: 'buy', name: 'Ключи от Камаза (Автопилот+)', img: '/@/images/obj/boxes/ap/kamaz.png', pay: 'patriotism_points', price: '399000 патриотизм', qty: '', source: 'sample' },
+              { id: '13030', section: 'berezka', kind: 'buy', name: 'Ключи от «Покатушки Тесла» (Автопилот+)', img: '/@/images/obj/boxes/ap/tesla.png', pay: 'debt_points', price: '350000 долги', qty: '', source: 'sample' },
+              { id: '13031', section: 'berezka', kind: 'buy', name: 'Ключи от Безумного грузовика (Автопилот+)', img: '/@/images/obj/boxes/ap/btruck.png', pay: 'patriotism_points', price: '399000 патриотизм', qty: '', source: 'sample' },
+              { id: '13032', section: 'berezka', kind: 'buy', name: 'Ключи от Экспроприатора (Автопилот+)', img: '/@/images/obj/boxes/ap/ecscavat.png', pay: 'debt_points', price: '350000 долги', qty: '', source: 'sample' },
+              { id: '13033', section: 'berezka', kind: 'buy', name: 'Ключи от Саней (Автопилот+)', img: '/@/images/obj/boxes/ap/sani.png', pay: 'patriotism_points', price: '399000 патриотизм', qty: '', source: 'sample' },
+              { id: '13034', section: 'berezka', kind: 'buy', name: 'Ключи от Майбабаха (Автопилот+)', img: '/@/images/obj/boxes/ap/maibach.png', pay: 'debt_points', price: '350000 долги', qty: '', source: 'sample' },
+              { id: '13035', section: 'berezka', kind: 'buy', name: 'Ключ-карта от Кибертрака (Автопилот+)', img: '/@/images/obj/boxes/ap/ttruck.png', pay: 'debt_points', price: '350000 долги', qty: '', source: 'sample' },
+              { id: '13036', section: 'berezka', kind: 'buy', name: 'Ключи от Бэтмобиля (Автопилот+)', img: '/@/images/obj/boxes/ap/bat.png', pay: 'debt_points', price: '350000 долги', qty: '', source: 'sample' },
+              { id: '13037', section: 'berezka', kind: 'buy', name: 'Ключи от Шилки (Автопилот+)', img: '/@/images/obj/boxes/ap/zsu.png', pay: 'debt_points', price: '350000 долги', qty: '', source: 'sample' },
+              { id: '8819', section: 'berezka', kind: 'buy', name: 'Коробка «Праймари пасс x100»', img: '/@/images/obj/boxes/priority_x100.png', pay: 'honey', price: '36 мёд', qty: '', source: 'sample' },
+              { id: '8820', section: 'berezka', kind: 'buy', name: 'Коробка «Праймари пасс x10»', img: '/@/images/obj/boxes/priority_x10.png', pay: 'honey', price: '4 мёд', qty: '', source: 'sample' },
+              { id: '8817', section: 'berezka', kind: 'buy', name: 'Коробка «Посадочные билеты x10»', img: '/@/images/obj/boxes/ticket_x10.png', pay: 'honey', price: '24 мёд', qty: '', source: 'sample' },
+              { id: '8818', section: 'berezka', kind: 'buy', name: 'Коробка «Посадочные билеты x100»', img: '/@/images/obj/boxes/ticket_x100.png', pay: 'honey', price: '199 мёд', qty: '', source: 'sample' },
+              { id: '14585', section: 'berezka', kind: 'buy', name: 'Ключ от сундука Хаотов', img: '/@/images/obj/gifts2023/chaotic_box_key.png', pay: 'mobila', price: '15 мобилы + 6 мёд', qty: '', source: 'sample' },
+              { id: '9699', section: 'berezka', kind: 'buy', name: 'Ключ от предвыборного фонда', img: '/@/images/obj/box_sovet_fight_key_n.png', pay: 'copter_chip', price: '299 микрочипы + 6 мёд', qty: '', source: 'sample' },
+              { id: '10279', section: 'berezka', kind: 'buy', name: 'Ключ от Нового сундука Кругосветки', img: '/@/images/obj/travel/chest_new_key.png', pay: 'copter_chip', price: '299 микрочипы + 6 мёд', qty: '', source: 'sample' },
+              { id: '15976', section: 'berezka', kind: 'buy', name: 'Боярышник М16-М20', img: '/@/images/obj/gifts2026/angryrum_2.png', pay: 'travelcoin', price: '100 монеты впечатлений', qty: '', source: 'sample' },
+              { id: '12417', section: 'berezka', kind: 'buy', name: 'Ключ-карта от Кибертрака', img: '/@/images/obj/boxes/cyberkey.png', pay: 'debt_points', price: '250000 долги', qty: '', source: 'sample' },
+              { id: '12463', section: 'berezka', kind: 'buy', name: 'Ключи от Бэтмобиля', img: '/@/images/obj/boxes/batkey.png', pay: 'debt_points', price: '350000 долги', qty: '', source: 'sample' },
+              { id: '11728', section: 'berezka', kind: 'buy', name: 'Паззлы Помощников', img: '/@/images/obj/boxes/box_puzzle.png', pay: 'mobila', price: '90 мобилы + 29 мёд', qty: '', source: 'sample' },
+              { id: '15975', section: 'berezka', kind: 'buy', name: 'Покатушка Тесла М5-М7', img: '/@/images/obj/gifts2026/tesla_2_box.png', pay: 'travelcoin', price: '200 монеты впечатлений', qty: '', source: 'sample' },
+              { id: '5574', section: 'berezka', kind: 'buy', name: 'Ключ от почтового ящика', img: '/@/images/obj/box_patrol_key.png', pay: 'honey', price: '3 мёд', qty: '', source: 'sample' },
+              { id: '15891', section: 'berezka', kind: 'buy', name: 'Ключ от Хэппи Шаурмы', img: '/@/images/obj/box_shaurma_key.png', pay: 'mobila', price: '15 мобилы + 5 мёд', qty: '', source: 'sample' },
+              { id: '6603', section: 'berezka', kind: 'buy', name: 'Зубной ящик', img: '/@/images/obj/box_teeth2.png', pay: 'tooth-white', price: '15 белые зубы', qty: '', source: 'sample' },
+              { id: '7344', section: 'berezka', kind: 'buy', name: 'Упаковка аптечек для подземки', img: '/@/images/obj/apt64.png', pay: 'pet-golden', price: '100 медальки + 4 мёд', qty: '', source: 'sample' },
+              { id: '6484', section: 'berezka', kind: 'buy', name: 'Шлем «Беркут»', img: '/@/images/obj/helm_berkut.png', pay: 'star', price: '15 звездочки + 15 мёд', qty: '', source: 'sample' },
+              { id: '1230', section: 'berezka', kind: 'buy', name: 'Аптечка первой помощи', img: '/@/images/obj/drugs116.png', pay: 'ruda', price: '30 руда', qty: '', source: 'sample' },
+              { id: '360', section: 'berezka', kind: 'buy', name: 'Доберман', img: '/@/images/obj/pets/4-1.png', pay: 'tooth-golden', price: '2 золотые зубы + 50 мобилы + 500 мёд', qty: '', source: 'sample' },
+              { id: '446', section: 'berezka', kind: 'buy', name: 'Билетик к Моне Шацу', img: '/@/images/obj/item3-2.png', pay: 'tooth-white', price: '1 белые зубы', qty: '', source: 'sample' },
+              { id: '447', section: 'berezka', kind: 'buy', name: 'Рудный сертификат', img: '/@/images/obj/item3-1.png', pay: 'star', price: '4 звездочки', qty: '', source: 'sample' },
+              { id: '448', section: 'berezka', kind: 'buy', name: 'Билетик к Моне Шацу', img: '/@/images/obj/item3-2.png', pay: 'star', price: '1 звездочки', qty: '', source: 'sample' },
+              { id: '449', section: 'berezka', kind: 'buy', name: 'Рудный сертификат', img: '/@/images/obj/item3-1.png', pay: 'tooth-white', price: '4 белые зубы', qty: '', source: 'sample' },
+              { id: '493', section: 'berezka', kind: 'buy', name: 'Нитка', img: '/@/images/obj/collections/8-3.png', pay: 'ruda', price: '10 руда', qty: '', source: 'sample' },
+              { id: '3132', section: 'berezka', kind: 'buy', name: 'Брошюра «Популярный механик»', img: '/@/images/obj/item17.png', pay: 'tugriki', price: '2,500 тугр. + 10 руда + 5 медальки', qty: '', source: 'sample' },
+              { id: '812', section: 'berezka', kind: 'buy', name: 'Ключ от сундучка', img: '/@/images/obj/key1.png', pay: 'ruda', price: '10 руда', qty: '', source: 'sample' },
+              { id: '14154', section: 'berezka', kind: 'buy', name: 'Ключ от сундучка ОМОНа', img: '/@/images/obj/key2.png', pay: 'honey', price: '5 мёд', qty: '', source: 'sample' },
+              { id: '420', section: 'berezka', kind: 'buy', name: 'Лицензия наемника', img: '/@/images/obj/item3-3.png', pay: 'tooth-white', price: '10 белые зубы + 10 мёд', qty: '', source: 'sample' },
+              { id: '3131', section: 'berezka', kind: 'buy', name: 'Лицензия наемника', img: '/@/images/obj/item3-3.png', pay: 'pet-golden', price: '30 медальки + 10 мёд', qty: '', source: 'sample' },
+              { id: '4020', section: 'berezka', kind: 'buy', name: 'Ключ партии', img: '/@/images/obj/key3.png', pay: 'copter_chip', price: '299 микрочипы + 3 мёд', qty: '', source: 'sample' },
+              { id: '3130', section: 'berezka', kind: 'buy', name: 'Металлодетектор', img: '/@/images/obj/turret-locator.png', pay: 'pet-golden', price: '35 медальки', qty: '', source: 'sample' },
+              { id: '3347', section: 'berezka', kind: 'buy', name: 'Ключ от шахтерского ларца', img: '/@/images/obj/box_metro_key.png', pay: 'copter_chip', price: '299 микрочипы + 3 мёд', qty: '', source: 'sample' },
+              { id: '4224', section: 'berezka', kind: 'buy', name: 'Табаско «Усилитель»', img: '/@/images/obj/tabasco3.png', pay: 'honey', price: '5 мёд', qty: '', source: 'sample' },
+              { id: '5723', section: 'berezka', kind: 'buy', name: 'Ключ от предвыборного фонда', img: '/@/images/obj/key_sovet_fight.png', pay: 'power_points', price: '500 ОС + 6 мёд', qty: '', source: 'sample' },
+          ],
+          gifts: [
+              { id: '11131', section: 'gifts', kind: 'present', name: 'Собака-сопротивляка', img: '/@/images/obj/gift237.png', pay: 'tugriki', price: '100,000 тугр.', qty: '', source: 'sample' },
+              { id: '11129', section: 'gifts', kind: 'present', name: 'Асенькин цветочек', img: '/@/images/obj/gift236.png', pay: 'ruda', price: '1,000 руда', qty: '', source: 'sample' },
+              { id: '11130', section: 'gifts', kind: 'present', name: 'Вам телеграмчик!', img: '/@/images/obj/gift235.png', pay: 'neft', price: '1,000 нефт', qty: '', source: 'sample' },
+              { id: '10274', section: 'gifts', kind: 'present', name: 'Кроличья... а впрочем, кролик целиком', img: '/@/images/obj/luck1.png', pay: 'ruda', price: '1,500 руда', qty: '', source: 'sample' },
+              { id: '10275', section: 'gifts', kind: 'present', name: 'Лампа с Джинном или Коньяком на худой конец', img: '/@/images/obj/luck2.png', pay: 'ruda', price: '2,500 руда + 500 нефт', qty: '', source: 'sample' },
+              { id: '10276', section: 'gifts', kind: 'present', name: 'След Йети или дяди Вовы', img: '/@/images/obj/luck3.png', pay: 'ruda', price: '3,500 руда + 1,500 нефт', qty: '', source: 'sample' },
+              { id: '10277', section: 'gifts', kind: 'present', name: 'Шапка Ахалай Махалаевича', img: '/@/images/obj/luck5.png', pay: 'ruda', price: '4,500 руда + 2,000 нефт', qty: '', source: 'sample' },
+              { id: '3351', section: 'gifts', kind: 'present', name: 'Валуйки «Heavy Edition»', img: '/@/images/obj/gift166.png', pay: 'ruda', price: '40 руда + 100 нефт', qty: '', source: 'sample' },
+              { id: '309', section: 'gifts', kind: 'present', name: 'Валуйки', img: '/@/images/obj/gift49.png', pay: 'ruda', price: '10 руда', qty: '', source: 'sample' },
+              { id: '793', section: 'gifts', kind: 'present', name: 'Легомэн', img: '/@/images/obj/gift84.png', pay: 'tugriki', price: '1,500 тугр.', qty: '', source: 'sample' },
+              { id: '794', section: 'gifts', kind: 'present', name: 'Чашка кофе', img: '/@/images/obj/gift83.png', pay: 'tugriki', price: '1,500 тугр.', qty: '', source: 'sample' },
+              { id: '795', section: 'gifts', kind: 'present', name: 'Телескоп', img: '/@/images/obj/gift85.png', pay: 'tugriki', price: '1,500 тугр.', qty: '', source: 'sample' },
+              { id: '1094', section: 'gifts', kind: 'present', name: 'Бодрящий коктейль', img: '/@/images/obj/gift101.png', pay: 'tugriki', price: '1,500 тугр.', qty: '', source: 'sample' },
+              { id: '3921', section: 'gifts', kind: 'present', name: 'Чай в подстаканнике', img: '/@/images/obj/gift173.png', pay: 'tugriki', price: '1,500 тугр.', qty: '', source: 'sample' },
+              { id: '670', section: 'gifts', kind: 'present', name: 'Респиратор', img: '/@/images/obj/gift74.png', pay: 'ruda', price: '9 руда', qty: '', source: 'sample' },
+              { id: '671', section: 'gifts', kind: 'present', name: 'Противогаз', img: '/@/images/obj/gift75.png', pay: 'ruda', price: '9 руда', qty: '', source: 'sample' },
+              { id: '5640', section: 'gifts', kind: 'present', name: 'Чудесная ромашка', img: '/@/images/obj/git160.png', pay: 'med', price: '2 мёд', qty: '', source: 'sample' },
+              { id: '765', section: 'gifts', kind: 'present', name: 'Малиновый торт', img: '/@/images/obj/gift80.png', pay: 'tugriki', price: '1,000 тугр.', qty: '', source: 'sample' },
+              { id: '770', section: 'gifts', kind: 'present', name: 'Вечная ипотека', img: '/@/images/obj/gift78.png', pay: 'tugriki', price: '2,000 тугр.', qty: '', source: 'sample' },
+              { id: '773', section: 'gifts', kind: 'present', name: 'Поэзия гербер', img: '/@/images/obj/gift77.png', pay: 'tugriki', price: '1,000 тугр.', qty: '', source: 'sample' },
+              { id: '3912', section: 'gifts', kind: 'present', name: 'Злой зелёный баг', img: '/@/images/obj/gift172.png', pay: 'tugriki', price: '100 тугр. + 10 руда', qty: '', source: 'sample' },
+              { id: '3913', section: 'gifts', kind: 'present', name: 'Маленький совёнок', img: '/@/images/obj/gift174.png', pay: 'tugriki', price: '1,500 тугр. + 15 руда', qty: '', source: 'sample' },
+              { id: '3914', section: 'gifts', kind: 'present', name: 'Кожаная плетка', img: '/@/images/obj/gift175.png', pay: 'ruda', price: '10 руда', qty: '', source: 'sample' },
+              { id: '329', section: 'gifts', kind: 'present', name: 'Долой!', img: '/@/images/obj/gift51.png', pay: 'med', price: '5 мёд', qty: '', source: 'sample' },
+              { id: '1331', section: 'gifts', kind: 'present', name: 'Мохито', img: '/@/images/obj/gift148.png', pay: 'ruda', price: '2 руда', qty: '', source: 'sample' },
+              { id: '1332', section: 'gifts', kind: 'present', name: 'Сарделька', img: '/@/images/obj/gift144.png', pay: 'ruda', price: '2 руда', qty: '', source: 'sample' },
+              { id: '1333', section: 'gifts', kind: 'present', name: 'Чемоданное настроение', img: '/@/images/obj/gift147.png', pay: 'ruda', price: '2 руда', qty: '', source: 'sample' },
+              { id: '1334', section: 'gifts', kind: 'present', name: 'Красная панда', img: '/@/images/obj/gift145.png', pay: 'ruda', price: '2 руда', qty: '', source: 'sample' },
+              { id: '3910', section: 'gifts', kind: 'present', name: 'Белая ленточка', img: '/@/images/obj/gift170.png', pay: 'tugriki', price: '1,000 тугр. + 5 руда', qty: '', source: 'sample' },
+              { id: '3919', section: 'gifts', kind: 'present', name: 'Букет лилий', img: '/@/images/obj/gift180.png', pay: 'ruda', price: '15 руда', qty: '', source: 'sample' },
+              { id: '3920', section: 'gifts', kind: 'present', name: 'Букетик ирисов', img: '/@/images/obj/gift181.png', pay: 'ruda', price: '5 руда', qty: '', source: 'sample' },
+              { id: '1047', section: 'gifts', kind: 'present', name: 'Наручники', img: '/@/images/obj/gift126.png', pay: 'tugriki', price: '500 тугр. + 5 руда', qty: '', source: 'sample' },
+              { id: '1049', section: 'gifts', kind: 'present', name: 'Трусики «Хэллоу Банни»', img: '/@/images/obj/gift123.png', pay: 'tugriki', price: '500 тугр. + 5 руда', qty: '', source: 'sample' },
+              { id: '1050', section: 'gifts', kind: 'present', name: 'Пингви', img: '/@/images/obj/gift120.png', pay: 'tugriki', price: '1,000 тугр.', qty: '', source: 'sample' },
+              { id: '2879', section: 'gifts', kind: 'present', name: 'Ну почему?', img: '/@/images/obj/gifts/why2.png', pay: 'med', price: '1 мёд', qty: '', source: 'sample' },
+              { id: '2880', section: 'gifts', kind: 'present', name: 'Будь мужиком!', img: '/@/images/obj/gifts/bud2.png', pay: 'med', price: '1 мёд', qty: '', source: 'sample' },
+              { id: '2881', section: 'gifts', kind: 'present', name: 'Проблемы?', img: '/@/images/obj/gifts/trol2.png', pay: 'med', price: '1 мёд', qty: '', source: 'sample' },
+              { id: '2882', section: 'gifts', kind: 'present', name: 'Ну ладно', img: '/@/images/obj/gifts/okay2.png', pay: 'med', price: '1 мёд', qty: '', source: 'sample' },
+              { id: '2883', section: 'gifts', kind: 'present', name: 'А-а-а-а-а-а-а!', img: '/@/images/obj/gifts/fuu2.png', pay: 'med', price: '1 мёд', qty: '', source: 'sample' },
+              { id: '2884', section: 'gifts', kind: 'present', name: 'В восторге!', img: '/@/images/obj/gifts/tears2.png', pay: 'med', price: '1 мёд', qty: '', source: 'sample' },
+              { id: '2885', section: 'gifts', kind: 'present', name: 'Да мне пофиг!', img: '/@/images/obj/gifts/pofig2.png', pay: 'med', price: '1 мёд', qty: '', source: 'sample' },
+              { id: '2886', section: 'gifts', kind: 'present', name: 'Пришел, увидел, победил!', img: '/@/images/obj/gifts/yeah2.png', pay: 'med', price: '1 мёд', qty: '', source: 'sample' },
+              { id: '2950', section: 'gifts', kind: 'present', name: 'Всегда одинок', img: '/@/images/obj/gifts/forever-alone.png', pay: 'med', price: '1 мёд', qty: '', source: 'sample' },
+              { id: '3916', section: 'gifts', kind: 'present', name: 'Подброшенный бюстгальтер', img: '/@/images/obj/gift177.png', pay: 'tugriki', price: '500 тугр. + 5 руда', qty: '', source: 'sample' },
+              { id: '55', section: 'gifts', kind: 'present', name: 'Плюшевый мишка', img: '/@/images/obj/gift5.png', pay: 'ruda', price: '5 руда', qty: '', source: 'sample' },
+              { id: '56', section: 'gifts', kind: 'present', name: 'Сердечко', img: '/@/images/obj/gift2.png', pay: 'med', price: '15 мёд', qty: '', source: 'sample' },
+              { id: '206', section: 'gifts', kind: 'present', name: 'Тэдди Бир', img: '/@/images/obj/gift28.png', pay: 'med', price: '10 мёд', qty: '', source: 'sample' },
+              { id: '208', section: 'gifts', kind: 'present', name: 'Миллион алых роз', img: '/@/images/obj/gift32.png', pay: 'med', price: '10 мёд', qty: '', source: 'sample' },
+              { id: '308', section: 'gifts', kind: 'present', name: 'Зажигалка «Зикко»', img: '/@/images/obj/gift46.png', pay: 'med', price: '10 мёд', qty: '', source: 'sample' },
+              { id: '854', section: 'gifts', kind: 'present', name: 'Приятная посылка', img: '/@/images/obj/gift86.png', pay: 'ruda', price: '3 руда', qty: '', source: 'sample' },
+              { id: '855', section: 'gifts', kind: 'present', name: 'Ямайка-майка', img: '/@/images/obj/gift87.png', pay: 'tugriki', price: '1,000 тугр.', qty: '', source: 'sample' },
+              { id: '856', section: 'gifts', kind: 'present', name: 'Вантус', img: '/@/images/obj/gift88.png', pay: 'ruda', price: '3 руда', qty: '', source: 'sample' },
+              { id: '857', section: 'gifts', kind: 'present', name: 'Веер', img: '/@/images/obj/gift89.png', pay: 'ruda', price: '5 руда', qty: '', source: 'sample' },
+              { id: '858', section: 'gifts', kind: 'present', name: 'Подлые кости', img: '/@/images/obj/gift90.png', pay: 'tugriki', price: '1,000 тугр.', qty: '', source: 'sample' },
+              { id: '859', section: 'gifts', kind: 'present', name: 'Противорадиационный кактус', img: '/@/images/obj/gift91.png', pay: 'tugriki', price: '1,000 тугр.', qty: '', source: 'sample' },
+              { id: '860', section: 'gifts', kind: 'present', name: 'Шампанское', img: '/@/images/obj/gift92.png', pay: 'ruda', price: '5 руда', qty: '', source: 'sample' },
+              { id: '861', section: 'gifts', kind: 'present', name: 'Серп и молот', img: '/@/images/obj/gift93.png', pay: 'ruda', price: '5 руда', qty: '', source: 'sample' },
+              { id: '862', section: 'gifts', kind: 'present', name: 'Шильдик с харлея', img: '/@/images/obj/gift94.png', pay: 'ruda', price: '5 руда', qty: '', source: 'sample' },
+              { id: '863', section: 'gifts', kind: 'present', name: 'Пацифик', img: '/@/images/obj/gift95.png', pay: 'ruda', price: '7 руда', qty: '', source: 'sample' },
+              { id: '864', section: 'gifts', kind: 'present', name: 'Инь-Ян', img: '/@/images/obj/gift96.png', pay: 'ruda', price: '7 руда', qty: '', source: 'sample' },
+              { id: '1048', section: 'gifts', kind: 'present', name: 'Тюльпаны', img: '/@/images/obj/gift122.png', pay: 'tugriki', price: '1,500 тугр.', qty: '', source: 'sample' },
+              { id: '3911', section: 'gifts', kind: 'present', name: 'Плюшевый щенок', img: '/@/images/obj/gift171.png', pay: 'tugriki', price: '300 тугр. + 3 руда', qty: '', source: 'sample' },
+              { id: '3917', section: 'gifts', kind: 'present', name: 'Игрушечная машинка', img: '/@/images/obj/gift178.png', pay: 'tugriki', price: '100 тугр. + 3 руда', qty: '', source: 'sample' },
+              { id: '3918', section: 'gifts', kind: 'present', name: 'Косметичка', img: '/@/images/obj/gift179.png', pay: 'tugriki', price: '3,000 тугр. + 3 руда', qty: '', source: 'sample' },
+              { id: '54', section: 'gifts', kind: 'present', name: 'Роза', img: '/@/images/obj/gift3.png', pay: 'ruda', price: '5 руда', qty: '', source: 'sample' },
+              { id: '57', section: 'gifts', kind: 'present', name: 'Черная метка', img: '/@/images/obj/gift4.png', pay: 'ruda', price: '5 руда', qty: '', source: 'sample' },
+              { id: '58', section: 'gifts', kind: 'present', name: 'Кружка пива', img: '/@/images/obj/gift1.png', pay: 'med', price: '5 мёд', qty: '', source: 'sample' },
+              { id: '766', section: 'gifts', kind: 'present', name: 'Чемодан денег', img: '/@/images/obj/gift81.png', pay: 'ruda', price: '5 руда', qty: '', source: 'sample' },
+              { id: '767', section: 'gifts', kind: 'present', name: 'Радость соседей', img: '/@/images/obj/gift79.png', pay: 'ruda', price: '7 руда', qty: '', source: 'sample' },
+              { id: '774', section: 'gifts', kind: 'present', name: 'Желтые тюльпаны', img: '/@/images/obj/gift76.png', pay: 'ruda', price: '7 руда', qty: '', source: 'sample' },
+              { id: '776', section: 'gifts', kind: 'present', name: 'Загадочные фиолетики', img: '/@/images/obj/gift82.png', pay: 'ruda', price: '3 руда', qty: '', source: 'sample' },
+              { id: '1051', section: 'gifts', kind: 'present', name: 'Пудреница', img: '/@/images/obj/gift119.png', pay: 'tugriki', price: '200 тугр. + 3 руда', qty: '', source: 'sample' },
+              { id: '1052', section: 'gifts', kind: 'present', name: 'Розовый фламинго', img: '/@/images/obj/gift125.png', pay: 'tugriki', price: '1,000 тугр.', qty: '', source: 'sample' },
+              { id: '1053', section: 'gifts', kind: 'present', name: 'Птенчик', img: '/@/images/obj/gift124.png', pay: 'tugriki', price: '1,000 тугр.', qty: '', source: 'sample' },
+              { id: '330', section: 'gifts', kind: 'present', name: 'Шарике!', img: '/@/images/obj/gift55.png', pay: 'ruda', price: '2 руда', qty: '', source: 'sample' },
+              { id: '331', section: 'gifts', kind: 'present', name: 'Шарике!', img: '/@/images/obj/gift56.png', pay: 'ruda', price: '2 руда', qty: '', source: 'sample' },
+              { id: '332', section: 'gifts', kind: 'present', name: 'Шарике!', img: '/@/images/obj/gift57.png', pay: 'ruda', price: '2 руда', qty: '', source: 'sample' },
+              { id: '353', section: 'gifts', kind: 'present', name: 'Фом-фингер', img: '/@/images/obj/gift66.png', pay: 'med', price: '5 мёд', qty: '', source: 'sample' },
+              { id: '1095', section: 'gifts', kind: 'present', name: 'Крабс', img: '/@/images/obj/gift128.png', pay: 'tugriki', price: '1,000 тугр.', qty: '', source: 'sample' },
+              { id: '1096', section: 'gifts', kind: 'present', name: 'Пчелка', img: '/@/images/obj/gift100.png', pay: 'tugriki', price: '1,000 тугр.', qty: '', source: 'sample' },
+              { id: '10394', section: 'gifts', kind: 'present', name: 'Злой Гений', img: '/@/images/obj/gifts/newbad1.png', pay: '', price: '', qty: '', source: 'sample' },
+              { id: '10395', section: 'gifts', kind: 'present', name: 'Очень ч0рная Метка', img: '/@/images/obj/gifts/newbad2.png', pay: '', price: '', qty: '', source: 'sample' },
+              { id: '77', section: 'gifts', kind: 'present', name: 'Заяц несудьбы', img: '/@/images/obj/gift6.png', pay: 'med', price: '10 мёд', qty: '', source: 'sample' },
+              { id: '3915', section: 'gifts', kind: 'present', name: 'Вуглускр', img: '/@/images/obj/gift176.png', pay: 'tugriki', price: '1,500 тугр. + 5 руда', qty: '', source: 'sample' },
+              { id: '1046', section: 'gifts', kind: 'present', name: 'Мимоза', img: '/@/images/obj/gift127.png', pay: 'tugriki', price: '500 тугр.', qty: '', source: 'sample' },
+              { id: '16602', section: 'gifts', kind: 'present', name: 'Валуйки «Король ринга»', img: '/@/images/obj/gifts2026/mall_v2/boost30.png', pay: 'ruda', price: '20,000 руда + 10,000 нефт', qty: '', source: 'sample' },
+              { id: '16613', section: 'gifts', kind: 'present', name: 'Валуйки «Уличный чемпион»', img: '/@/images/obj/gifts2026/mall_v2/boost15.png', pay: 'ruda', price: '10,000 руда + 5,000 нефт', qty: '', source: 'sample' },
+          ]
+      };
+
+
+      function getSampleCatalog() {
+          const results = [];
+          SECTIONS.forEach((s) => {
+              const arr = SAMPLE_CATALOG[s.key] || [];
+              arr.forEach((it) => { results.push(it); });
           });
-          return Object.keys(byKey).map((k) => byKey[k]);
+          return results;
       }
 
-      function getQty(it) {
-          const k = itemKey(it);
-          if (Object.prototype.hasOwnProperty.call(qtyMap, k)) return parseInt(qtyMap[k], 10) || 0;
-          return 0;
+      async function buildCatalog() {
+          const results = await Promise.all(SECTIONS.map(s => fetchSectionCatalog(s)));
+          const catalog = {};
+          // Образцы — база, чтобы все ID каталога были доступны всегда
+          const sample = getSampleCatalog();
+          sample.forEach((it) => { catalog[itemKey(it.section, it.id)] = it; });
+          let liveCount = 0;
+          results.forEach((items, i) => {
+              const section = SECTIONS[i].key;
+              items.forEach((it) => { catalog[itemKey(it.section, it.id)] = it; liveCount++; });
+          });
+          if (liveCount > 0) {
+              logLine('Каталог обновлён с витрины (' + liveCount + ' товаров)');
+          } else {
+              logLine('Каталог заполнен образцами (живая витрина недоступна)');
+          }
+          const ts = Date.now();
+          saveJson(LS_CATALOG, { ts, items: catalog });
+          return Object.values(catalog);
       }
 
-      function setQtyLeft(job, left) {
-          const k = String(job.section) + ':' + String(job.id);
-          left = Math.max(0, parseInt(left, 10) || 0);
-          if (left <= 0) delete qtyMap[k];
-          else qtyMap[k] = left;
-          saveJson(LS_QTY, qtyMap);
+      function loadCatalog() {
+          const c = loadJson(LS_CATALOG, null);
+          if (!c || !c.items || typeof c.items !== 'object') return null;
+          if (Date.now() - (c.ts || 0) > CATALOG_TTL_MS) return null;
+          return Object.values(c.items);
       }
 
-      function loadRun() {
-          const r = loadJson(LS_RUN, null);
-          if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
-          return r;
+      function sectionLabel(key) { const s = SECTIONS.find(x => x.key === key); return s ? s.name : key; }
+
+      /* ========================= НАСТРОЙКИ (постоянные) ========================= */
+      let cfg = Object.assign({ tab: 'pharmacy', allowHoney: false, minimized: false }, loadJson(LS_CFG, {}));
+      if (cfg.tab !== 'berezka' && cfg.tab !== 'pharmacy' && cfg.tab !== 'gifts') cfg.tab = 'pharmacy';
+      let qtyMap = loadJson(LS_QTY, {});
+      if (typeof qtyMap !== 'object' || Array.isArray(qtyMap)) qtyMap = {};
+      // Миграция старого формата (голое id → «покупаем в аптеке») на 'section:id'
+      Object.keys(qtyMap).forEach((k) => {
+          if (k.indexOf(':') >= 0) return;
+          const n = parseInt(qtyMap[k], 10) || 0;
+          if (n > 0) {
+              qtyMap['pharmacy:' + k] = n;
+              delete qtyMap[k];
+          }
+      });
+      saveQty();
+
+      function saveCfg() { saveJson(LS_CFG, cfg); }
+      function saveQty() { saveJson(LS_QTY, qtyMap); }
+
+      function getQty(section, id) { const n = parseInt(qtyMap[itemKey(section, id)], 10); return isNaN(n) ? 0 : n; }
+      function setQty(section, id, n) {
+          n = Math.max(0, parseInt(n, 10) || 0);
+          const k = itemKey(section, id);
+          if (n <= 0) delete qtyMap[k];
+          else qtyMap[k] = n;
+          saveQty();
       }
 
-      function saveRun(run) {
-          try { localStorage.setItem(LS_RUN, JSON.stringify(run)); } catch (e) {}
+      /* ========================= СОСТОЯНИЕ ЗАКУПКИ (运行, отдельно от настроек) ========================= */
+      let runState = loadJson(LS_RUN, null);
+      if (!runState || typeof runState !== 'object' || Array.isArray(runState) || !runState.jobs) runState = null;
+
+      const logEntries = (function () { const raw = loadJson(LS_LOG, null); return Array.isArray(raw) ? raw.slice(-80) : []; })();
+
+      function saveRun() { if (runState) { runState.ts = Date.now(); saveJson(LS_RUN, runState); } }
+      function clearRun() { try { localStorage.removeItem(LS_RUN); } catch (e) {} runState = null; }
+
+      function logLine(msg) {
+          const t = new Date().toLocaleTimeString();
+          logEntries.unshift('[' + t + '] ' + msg);
+          if (logEntries.length > 80) logEntries.splice(80);
+          saveJson(LS_LOG, logEntries);
+          console.log('[tcshop]', msg);
       }
 
-      function clearRun() {
-          try { localStorage.removeItem(LS_RUN); } catch (e) {}
-      }
-
-      let runState = loadRun();
-
-      function persistRun() {
-          if (!runState || !runState.running) return;
-          runState.ts = Date.now();
-          saveRun(runState);
-      }
-
-      const logEntries = (function () {
-          const raw = loadJson(LS_LOG, null);
-          return Array.isArray(raw) ? raw.slice(-60) : [];
-      })();
-
+      /* ========================= СЕССИЯ / КООРДИНАТОР ========================= */
       const sess = Utils.createModuleSessionControl({
           moduleId: 'tcshop',
           onAbort: () => {
-              if (runState) {
-                  runState.running = false;
-                  runState.paused = false;
-                  saveRun(runState);
-              }
-              clearRun();
-              runState = null;
-              paintButtons();
+              stopRun('stop');
               logLine('Стоп');
           },
           onPause: (paused) => {
-              if (runState) {
-                  runState.paused = !!paused;
-                  runState.running = true;
-                  persistRun();
-              }
+              if (runState) { runState.paused = !!paused; runState.running = true; saveRun(); }
               paintButtons();
               logLine(paused ? 'Пауза' : 'Продолжаю');
           }
       });
 
+      /* ========================= UI (FullDope-стиль) ========================= */
       const ui = Utils.createPanel('tcshop-panel', '🛒 Закупка ТЦ', { moduleId: 'tcshop' });
       if (!ui) return;
-      ui.panel.style.width = '430px';
-      // свёрнутость — общая MYWAY_PANEL_MINIMIZED (createPanel уже применил)
+      ui.panel.style.width = '470px';
+      const body = ui.body;
+
+      /* ====================== ПЕРЕТАСКИВАНИЕ / РАЗМЕР ПАНЕЛИ ====================== */
+      (function () {
+          const panel = ui.panel;
+          const header = ui.header;
+          panel.style.position = 'fixed';
+          panel.style.userSelect = 'none';
+          panel.style.touchAction = 'none';
+          let isDragging = false;
+          let isResizing = false;
+          let startX = 0, startY = 0;
+          let startLeft = 0, startTop = 0;
+          let startW = 0, startH = 0;
+
+          // resize handle (bottom-right corner)
+          const resizeHandle = document.createElement('div');
+          resizeHandle.style.cssText = 'position:absolute;right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize;z-index:10;';
+          panel.appendChild(resizeHandle);
+
+          function onMouseUp() { isDragging = false; isResizing = false; document.removeEventListener('mousemove', onMouseMove); document.removeEventListener('mouseup', onMouseUp); }
+          function onMouseMove(e) {
+              e.preventDefault();
+              const dx = e.clientX - startX;
+              const dy = e.clientY - startY;
+              if (isDragging) {
+                  panel.style.left = (startLeft + dx) + 'px';
+                  panel.style.top = (startTop + dy) + 'px';
+                  panel.style.right = 'auto';
+                  panel.style.bottom = 'auto';
+              } else if (isResizing) {
+                  const nw = Math.max(280, startW + dx);
+                  const nh = Math.max(200, startH + dy);
+                  panel.style.width = nw + 'px';
+                  panel.style.height = nh + 'px';
+              }
+          }
+
+          header.addEventListener('mousedown', (e) => {
+              if (e.target.closest && (e.target.closest('.mw-panel-min') || e.target.closest('.mw-panel-close') || e.target.closest('button') || e.target.closest('input'))) return;
+              if (e.button !== 0) return;
+              isDragging = true;
+              startX = e.clientX; startY = e.clientY;
+              const rect = panel.getBoundingClientRect();
+              startLeft = rect.left; startTop = rect.top;
+              document.addEventListener('mousemove', onMouseMove);
+              document.addEventListener('mouseup', onMouseUp);
+          });
+          resizeHandle.addEventListener('mousedown', (e) => {
+              if (e.button !== 0) return;
+              isResizing = true;
+              startX = e.clientX; startY = e.clientY;
+              startW = panel.offsetWidth; startH = panel.offsetHeight;
+              document.addEventListener('mousemove', onMouseMove);
+              document.addEventListener('mouseup', onMouseUp);
+          });
+      })();
+
       try {
           new MutationObserver(() => {
               const hidden = ui.panel.classList.contains('mw-panel-hidden');
-              if (!!cfg.minimized !== hidden) {
-                  cfg.minimized = hidden;
-                  saveCfg();
-              }
+              if (!!cfg.minimized !== hidden) { cfg.minimized = hidden; saveCfg(); }
           }).observe(ui.panel, { attributes: true, attributeFilter: ['class'] });
       } catch (e) {}
-      const body = ui.body;
 
-       function paintLog() {
-           const box = document.getElementById('tcshop-log');
-           if (!box) return;
-           const prevTop = box.scrollTop;
-           const wasAtTop = prevTop <= 2;
-           const prevH = box.scrollHeight;
-           box.innerHTML = logEntries.map((l) => '<div>' + String(l).replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c])) + '</div>').join('');
-           if (wasAtTop) { box.scrollTop = 0; }
-           else { box.scrollTop = prevTop + Math.max(0, box.scrollHeight - prevH); }
-       }
+      try {
+          if (typeof GM_addStyle === 'function') {
+              GM_addStyle(`
+                  @keyframes tcshopPulse {
+                      0% { box-shadow: 0 0 0 0 rgba(209,148,92,0.55); }
+                      70% { box-shadow: 0 0 0 10px rgba(209,148,92,0); }
+                      100% { box-shadow: 0 0 0 0 rgba(209,148,92,0); }
+                  }
+                  .tcshop-drop-selected { animation: tcshopPulse 1.8s ease-out infinite; }
+                  .tcshop-drop-selected:hover { animation-play-state: paused; }
+                  @media (prefers-reduced-motion: reduce) {
+                      .tcshop-drop-selected { animation: none; }
+                  }
+              `);
+          }
+      } catch (e) {}
 
-       function logLine(msg) {
-           const t = new Date().toLocaleTimeString();
-           logEntries.unshift('[' + t + '] ' + msg);
-           if (logEntries.length > 60) logEntries.splice(60);
-           saveJson(LS_LOG, logEntries);
-           paintLog();
-           console.log('[tcshop]', msg);
-       }
-
-      function saveCfg() { saveJson(LS_CFG, cfg); }
-      function saveQty() { saveJson(LS_QTY, qtyMap); }
-
-      function payOfCard(li) {
-          const pays = [];
-          if (li.querySelector('.med')) pays.push('honey');
-          if (li.querySelector('.neft')) pays.push('neft');
-          if (li.querySelector('.ruda')) pays.push('ruda');
-          if (li.querySelector('.tugriki')) pays.push('tugriki');
-          if (li.querySelector('.power_points')) pays.push('power_points');
-          if (pays.length > 1) return 'mixed';
-          return pays[0] || '';
+      function itemCard(it, selected, qtyVal) {
+          const k = itemKey(it.section, it.id);
+          const priceNum = (it.price || '').match(/(\d[\d\s.,]*)/);
+          const priceVal = priceNum ? priceNum[1].replace(/[\s,]/g, '') : '';
+          const iconCls = PAY_CLASS[it.pay] || 'mixed';
+          const qtyInfo = it.qty ? ('<div style="font-size:9px;opacity:0.55;margin-top:2px;">в наличии: ' + it.qty + '</div>') : '';
+          const selCls = selected ? 'tcshop-drop-selected' : '';
+          const disabledCls = (it.pay === 'honey' && !cfg.allowHoney) ? ' tcshop-drop-disabled' : '';
+          const hasImg = !!it.img;
+          const imgHtml = hasImg
+              ? '<img src="' + it.img + '" alt="" style="width:100%;height:100%;object-fit:cover;display:block;">'
+              : '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:9px;color:#999;">?</div>';
+          const borderCol = selected ? '#d1945c' : 'rgba(209,148,92,0.35)';
+          const bgCol = selected ? 'rgba(209,148,92,0.25)' : 'rgba(255,250,240,0.30)';
+          return `<div class="tcshop-drop ${selCls}${disabledCls}" data-section="${it.section}" data-id="${it.id}" style="flex:1 1 140px;max-width:240px;min-width:118px;box-sizing:border-box;margin:6px 4px;vertical-align:top;text-align:center;">
+              <div style="position:relative;width:56px;height:56px;border-radius:50%;border:2px solid ${borderCol};background:${bgCol};margin:0 auto 5px;display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.12);">
+                  ${imgHtml}
+              </div>
+              <div style="font-size:11px;font-weight:700;line-height:1.15;margin-bottom:2px;white-space:normal;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;">${it.name}</div>
+              <div style="font-size:10px;opacity:0.85;margin-bottom:2px;"><span class="${iconCls}"><i></i></span>${priceVal}</div>
+              ${qtyInfo}
+              <label style="display:block;margin-top:5px;cursor:pointer;font-size:11px;">
+                  <input type="checkbox" class="tcshop-sel" data-section="${it.section}" data-id="${it.id}" ${selected ? 'checked' : ''} style="width:16px;height:16px;accent-color:#d1945c;vertical-align:middle;margin-right:4px;">
+                  выбрать
+              </label>
+              <input class="tcshop-qty" data-section="${it.section}" data-id="${it.id}" type="number" min="0" step="1" value="${qtyVal}" style="width:100%;box-sizing:border-box;padding:4px 6px;border-radius:8px;border:1px solid rgba(209,148,92,0.28);background:rgba(255,250,240,0.55);color:#2f261c;font-size:11px;text-align:center;margin-top:4px;">
+          </div>`;
       }
 
-      function pageSection() {
-          const path = (location.pathname || '').replace(/\/+$/, '');
-          if (path.indexOf('/shop/section/pharmacy') === 0) return 'pharmacy';
-          if (path.indexOf('/shop/section/gifts') === 0) return 'gifts';
-          return '';
-      }
-
-      function scanPage() {
-          const urlSec = pageSection();
-          const found = [];
-          document.querySelectorAll('#content.shop ul.objects.shop-objects > li.object[rel], #content ul.objects.shop-objects > li.object[rel]').forEach((li) => {
-              const id = (li.getAttribute('rel') || '').trim();
-              if (!id) return;
-              const onclick = ((li.querySelector('.actions span.f, .button span.f') || {}).getAttribute('onclick') || '');
-              const kind = /type\s*:\s*['"]present['"]/.test(onclick) ? 'present' : (/type\s*:\s*['"]buy['"]/.test(onclick) ? 'buy' : '');
-              let section = '';
-              if (kind === 'present') section = 'gifts';
-              else if (kind === 'buy') section = 'pharmacy';
-              else section = urlSec;
-              if (!section) return;
-              if (urlSec && section !== urlSec) return;
-              const nameEl = li.querySelector('h2');
-              const imgEl = li.querySelector('img');
-              found.push({
-                  id: id,
-                  name: nameEl ? nameEl.textContent.replace(/\s+/g, ' ').trim() : ('#' + id),
-                  img: imgEl ? imgEl.getAttribute('src') : '',
-                  pay: payOfCard(li),
-                  price: '',
-                  section: section,
-                  kind: kind || (section === 'gifts' ? 'present' : 'buy')
-              });
-          });
-          if (!found.length) return 0;
-          const grouped = { pharmacy: {}, gifts: {} };
-          found.forEach((it) => { grouped[it.section][it.id] = it; });
-          if (Object.keys(grouped.pharmacy).length) extraBySection.pharmacy = grouped.pharmacy;
-          if (Object.keys(grouped.gifts).length) extraBySection.gifts = grouped.gifts;
-          saveJson(LS_EXTRA, extraBySection);
-          return found.length;
-      }
-
-      function pickedCount() {
-          return catalog().filter((it) => getQty(it) > 0).length;
-      }
-
-      function renderList() {
-          const wrap = document.getElementById('tcshop-list');
+      function renderCatalog() {
+          const wrap = document.getElementById('tcshop-catalog');
           if (!wrap) return;
+          const catalog = loadCatalog() || [];
           const q = (cfg.q || '').toLowerCase().trim();
-          const items = catalog().filter((it) => {
-              if (it.section !== cfg.tab) return false;
-              if (cfg.tab === 'gifts' && it.kind !== 'present') return false;
-              if (cfg.tab === 'pharmacy' && it.kind === 'present') return false;
-              if (cfg.onlyPicked && getQty(it) <= 0) return false;
+          const items = catalog.filter((it) => {
               if (q && (it.name || '').toLowerCase().indexOf(q) < 0) return false;
               return true;
           });
-          wrap.innerHTML = items.map((it) => {
-              const n = getQty(it);
-              const pay = PAY_RU[it.pay] || it.pay || '';
-              const honeyMark = it.pay === 'honey' ? ' <span style="color:#f6c">мёд</span>' : '';
-              const img = it.img ? `<img src="${it.img}" alt="" style="width:28px;height:28px;object-fit:contain;flex-shrink:0;">` : '';
-              return `<div class="tcshop-row" data-id="${it.id}" data-section="${it.section}" style="display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.08);">
-                  ${img}
-                  <div style="flex:1;min-width:0;line-height:1.25;">
-                      <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${it.name}</div>
-                      <div style="opacity:0.7;font-size:10px;">${pay}${it.price ? ' ' + it.price : ''}${honeyMark}</div>
-                  </div>
-                  <input class="tcshop-qty" data-id="${it.id}" data-section="${it.section}" type="number" min="0" step="1" value="${n}" style="width:64px;padding:3px;border-radius:8px;border:1px solid rgba(209,148,92,0.28);background:rgba(255,250,240,0.55);color:#2f261c;">
-              </div>`;
-          }).join('') || '<div style="opacity:0.6;padding:8px 0;">Ничего не найдено</div>';
+          wrap.innerHTML = '<div style="flex:0 0 100%;font-size:11px;opacity:0.7;margin-bottom:8px;">Товаров: <b>' + items.length + '</b></div>' + items.map((it) => {
+              const k = itemKey(it.section, it.id);
+              const selected = qtyMap.hasOwnProperty(k) && qtyMap[k] > 0;
+              return itemCard(it, selected, getQty(it.section, it.id));
+          }).join('') || '<div style="opacity:0.6;padding:10px;">Нет товаров. Нажмите «Обновить каталог».</div>';
+
+          wrap.querySelectorAll('.tcshop-sel').forEach((cb) => {
+              cb.onchange = (e) => {
+                  const section = e.target.getAttribute('data-section');
+                  const id = e.target.getAttribute('data-id');
+                  if (e.target.checked) {
+                      if (!qtyMap[itemKey(section, id)] || qtyMap[itemKey(section, id)] <= 0) setQty(section, id, 1);
+                  } else {
+                      setQty(section, id, 0);
+                  }
+                  renderCatalog();
+                  paintSummary();
+              };
+          });
           wrap.querySelectorAll('.tcshop-qty').forEach((inp) => {
               inp.addEventListener('change', onQty);
               inp.addEventListener('keyup', onQty);
           });
-          const sum = document.getElementById('tcshop-picked');
-          if (sum) sum.textContent = String(pickedCount());
+          const selEls = wrap.querySelectorAll('.tcshop-drop');
+          selEls.forEach((el) => {
+              const cb = el.querySelector('.tcshop-sel');
+              const inp = el.querySelector('.tcshop-qty');
+              el.addEventListener('click', (e) => {
+                  if (e.target === cb || e.target === inp || e.target.closest('label') || e.target.closest('input')) return;
+                  cb.checked = !cb.checked;
+                  cb.dispatchEvent(new Event('change'));
+              });
+          });
+          paintTotal();
       }
 
       function onQty(e) {
+          const section = e.target.getAttribute('data-section');
           const id = e.target.getAttribute('data-id');
-          const section = e.target.getAttribute('data-section') || cfg.tab || 'pharmacy';
           let n = parseInt(e.target.value, 10);
           if (isNaN(n) || n < 0) n = 0;
           n = Math.floor(n);
-          const k = section + ':' + id;
-          if (n === 0) delete qtyMap[k];
-          else qtyMap[k] = n;
-          saveQty();
-          const sum = document.getElementById('tcshop-picked');
-          if (sum) sum.textContent = String(pickedCount());
+          setQty(section, id, n);
+          renderCatalog();
+          paintSummary();
       }
 
-      
+      function paintSummary() {
+          const catalog = loadCatalog() || [];
+          let picked = 0, total = 0;
+          catalog.forEach((it) => {
+              const n = getQty(it.section, it.id);
+              if (n > 0) { picked++; total += n; }
+          });
+          const el = document.getElementById('tcshop-picked');
+          if (el) el.textContent = picked;
+          const totalEl = document.getElementById('tcshop-total');
+          if (totalEl) totalEl.textContent = total;
+      }
+
+      const CURRENCY_WORDS = {
+          'мёд': 'honey', 'мёда': 'honey',
+          'нефт': 'neft', 'нефти': 'neft',
+          'руда': 'ruda', 'руды': 'ruda',
+          'тугр': 'tugriki', 'тугриков': 'tugriki',
+          'звездочки': 'star', 'жетоны': 'badge',
+          'mobila': 'mobila', 'мобилы': 'mobila',
+          'tooth-white': 'tooth-white', 'белые зубы': 'tooth-white',
+          'tooth-golden': 'tooth-golden', 'золотые зубы': 'tooth-golden',
+          'монеты впечатлений': 'travelcoin',
+          'долги': 'debt_points',
+          'патриотизм': 'patriotism_points',
+          'микрочипы': 'copter_chip',
+          'медальки': 'pet-golden',
+          'ос': 'power_points',
+          'смесь': 'mixed'
+      };
+      const CURRENCY_INFO = {
+          tugriki:   { icon: 'tugriki',   label: 'Монеты',   short: 'тугр.' },
+          ruda:      { icon: 'ruda',      label: 'Руда',     short: 'руда' },
+          neft:      { icon: 'neft',      label: 'Нефть',    short: 'нефть' },
+          honey:     { icon: 'med',       label: 'Мёд',      short: 'мёд' },
+          star:      { icon: 'star',      label: 'Звездочки', short: 'звёзды' },
+          badge:     { icon: 'badge',     label: 'Жетоны',   short: 'жетоны' },
+          mobila:    { icon: 'mobila',    label: 'Мобилы',   short: 'мобилы' },
+          'pet-golden': { icon: 'pet-golden', label: 'Медальки', short: 'медальки' },
+          'tooth-white': { icon: 'tooth-white', label: 'Белые зубы', short: 'бел. зубы' },
+          'tooth-golden': { icon: 'tooth-golden', label: 'Золотые зубы', short: 'зол. зубы' },
+          travelcoin: { icon: 'travelcoin', label: 'Монеты впечатлений', short: 'впечатления' },
+          debt_points: { icon: 'debt_points', label: 'Долги', short: 'долги' },
+          patriotism_points: { icon: 'patriotism_points', label: 'Патриотизм', short: 'патриотизм' },
+          copter_chip: { icon: 'copter_chip', label: 'Микрочипы', short: 'чипы' },
+          power_points: { icon: 'power_points', label: 'ОС', short: 'ОС' },
+          mixed: { icon: 'mixed', label: 'Смесь', short: 'смесь' }
+      };
+      const WALLET_ORDER = ['tugriki', 'ruda', 'neft', 'honey', 'star', 'badge', 'mobila', 'pet-golden', 'tooth-white', 'tooth-golden', 'travelcoin', 'debt_points', 'patriotism_points', 'copter_chip', 'power_points', 'mixed'];
+
+      const WALLET_CLASS_MAP = {
+          'tugriki-block': 'tugriki', 'ruda-block': 'ruda', 'neft-block': 'neft', 'med-block': 'honey',
+          'tugriki': 'tugriki', 'ruda': 'ruda', 'neft': 'neft', 'med': 'honey',
+          'star-block': 'star', 'badge-block': 'badge', 'mobila-block': 'mobila',
+          'pet-golden-block': 'pet-golden', 'tooth-white-block': 'tooth-white', 'tooth-golden-block': 'tooth-golden',
+          'travelcoin-block': 'travelcoin', 'debt_points-block': 'debt_points', 'patriotism_points-block': 'patriotism_points',
+          'copter_chip-block': 'copter_chip', 'power_points-block': 'power_points', 'mixed-block': 'mixed',
+          'star': 'star', 'badge': 'badge', 'mobila': 'mobila', 'pet-golden': 'pet-golden',
+          'tooth-white': 'tooth-white', 'tooth-golden': 'tooth-golden', 'travelcoin': 'travelcoin',
+          'patriotism_points': 'patriotism_points', 'debt_points': 'debt_points', 'copter_chip': 'copter_chip',
+          'power': 'power_points', 'power_points': 'power_points'
+      };
+
+      function parseMoney(text) {
+          if (text == null) return NaN;
+          const raw = String(text).trim();
+          const m = raw.match(/([\d\s.,]+)\s*([бмкbkm])?$/i);
+          if (!m) return NaN;
+          const numPart = m[1];
+          const suffix = (m[2] || '').toLowerCase();
+          const mult = suffix === 'b' ? 1e9 : suffix === 'm' ? 1e6 : suffix === 'k' ? 1e3 : 1;
+          let num;
+          if (suffix) {
+              num = parseFloat(numPart.replace(/\s/g, '').replace(/,/g, '.'));
+          } else {
+              num = parseFloat(numPart.replace(/[\s,]/g, ''));
+          }
+          return isFinite(num) ? num * mult : NaN;
+      }
+
+      function parseCost(price) {
+          const out = {};
+          if (!price) return out;
+          String(price).split('+').forEach((part) => {
+              const m = part.match(/^\s*(\d[\d\s.,]*)\s*(.+?)\s*$/);
+              if (!m) return;
+              const n = parseMoney(m[1]);
+              if (!isFinite(n)) return;
+              const word = m[2].trim().replace(/\.+$/, '').toLowerCase();
+              const key = CURRENCY_WORDS[word];
+              if (!key) return;
+              out[key] = (out[key] || 0) + n;
+          });
+          return out;
+      }
+
+      function fmtMoney(n) {
+          if (!isFinite(n)) return '—';
+          return Math.round(n).toLocaleString('ru-RU');
+      }
+
+      function parseWallet() {
+          const out = {};
+          document.querySelectorAll('ul.wallet li').forEach((li) => {
+              const cls = li.className || '';
+              let key = null;
+              if (cls.indexOf('tugriki') >= 0) key = 'tugriki';
+              else if (cls.indexOf('ruda') >= 0) key = 'ruda';
+              else if (cls.indexOf('neft') >= 0) key = 'neft';
+              else if (cls.indexOf('med') >= 0) key = 'honey';
+              if (!key) return;
+              const title = li.getAttribute('title') || '';
+              const tm = title.match(/:\s*([\d\s.,]+)/);
+              const span = li.querySelector('span');
+              const txt = tm ? tm[1] : (span ? span.textContent : '');
+              const n = parseMoney(txt);
+              if (isFinite(n)) out[key] = n;
+          });
+          if (!Object.keys(out).length) {
+              document.querySelectorAll('.borderdata span[rel]').forEach((span) => {
+                  const rel = span.getAttribute('rel') || '';
+                  const map = { money: 'tugriki', ore: 'ruda', oil: 'neft', honey: 'honey' };
+                  const key = map[rel];
+                  if (!key) return;
+                  const n = parseMoney(span.textContent);
+                  if (isFinite(n)) out[key] = n;
+              });
+          }
+          return out;
+      }
+
+      function parseWallet() {
+          const out = {};
+          document.querySelectorAll('ul.wallet li').forEach((li) => {
+              const cls = li.className || '';
+              let key = null;
+              for (const c of cls.split(/\s+/)) {
+                  if (WALLET_CLASS_MAP[c]) { key = WALLET_CLASS_MAP[c]; break; }
+              }
+              if (!key) return;
+              const title = li.getAttribute('title') || '';
+              const tm = title.match(/:\s*([\d\s.,]+)/);
+              const span = li.querySelector('span');
+              const txt = tm ? tm[1] : (span ? span.textContent : '');
+              const n = parseMoney(txt);
+              if (isFinite(n)) out[key] = n;
+          });
+          // Сканируем все валютные span на странице (не только .borderdata, чтобы работать на любой странице)
+          document.querySelectorAll('span').forEach((span) => {
+              const cls = span.className || '';
+              let key = null;
+              for (const c of cls.split(/\s+/)) {
+                  if (WALLET_CLASS_MAP[c]) { key = WALLET_CLASS_MAP[c]; break; }
+              }
+              if (!key) return;
+              // Пропускаем цены товаров внутри кнопок покупки
+              let skip = false;
+              let p = span.parentElement;
+              while (p) {
+                  const pc = p.className || '';
+                  if (/\b(button|actions|shop-objects|c)\b/.test(pc)) { skip = true; break; }
+                  p = p.parentElement;
+              }
+              if (skip) return;
+              const n = parseMoney(span.textContent);
+              if (isFinite(n)) out[key] = n;
+          });
+          return out;
+      }
+
+      function paintWallet() {
+          const el = document.getElementById('tcshop-wallet');
+          if (!el) return;
+          const w = parseWallet();
+          const parts = WALLET_ORDER.filter((k) => isFinite(w[k]) && w[k] > 0).map((k) => {
+              const info = CURRENCY_INFO[k];
+              const v = w[k];
+              const icon = `<span class="${PAY_CLASS[k] || info.icon}"><i></i></span>`;
+              return icon + fmtMoney(v) + ' ' + info.label;
+          });
+          el.innerHTML = parts.length ? parts.join('  ·  ') : '—';
+      }
+
+      function paintTotal() {
+          const el = document.getElementById('tcshop-total-cost');
+          if (!el) return;
+          const catalog = loadCatalog() || [];
+          const sums = {};
+          let picked = 0;
+          catalog.forEach((it) => {
+              const n = getQty(it.section, it.id);
+              if (n <= 0) return;
+              picked++;
+              const costs = parseCost(it.price);
+              Object.keys(costs).forEach((k) => { sums[k] = (sums[k] || 0) + costs[k] * n; });
+          });
+          if (!picked) { el.textContent = '—'; return; }
+          const parts = Object.keys(sums).map((k) => fmtMoney(sums[k]) + ' ' + (PAY_RU[k] || k)).sort();
+          el.textContent = parts.length ? parts.join(' + ') : '—';
+      }
+
       function paintButtons() {
           const start = document.getElementById('tcshop-start');
           const pause = document.getElementById('tcshop-pause');
@@ -20868,7 +21291,7 @@ body.mw-helper-tip-on .simple-tooltip {
           const working = live && !sess.session.paused;
           if (start) {
               start.className = 'mw-btn' + (working ? ' active-start' : '');
-              start.textContent = working ? '▶ Работает' : (paused ? '▶ Продолжить' : '▶ Старт');
+              start.textContent = working ? '▶ Закупает' : (paused ? '▶ Продолжить' : '▶ Старт');
           }
           if (pause) {
               pause.className = 'mw-btn' + (paused ? ' active-pause' : '');
@@ -20877,177 +21300,100 @@ body.mw-helper-tip-on .simple-tooltip {
           if (stop) stop.className = 'mw-btn';
       }
 
-      body.innerHTML = `
-          <div style="display:flex;gap:4px;margin-bottom:8px;">
-              <button id="tcshop-start" class="mw-btn">▶ Старт</button>
-              <button id="tcshop-pause" class="mw-btn">⏸ Пауза</button>
-              <button id="tcshop-stop" class="mw-btn">⏹ Стоп</button>
-          </div>
-          <div style="display:flex;gap:4px;margin-bottom:8px;">
-              <button id="tcshop-tab-pharmacy" class="tcshop-tab" data-tab="pharmacy" style="flex:1;padding:5px;border-radius:6px;">Киоск</button>
-              <button id="tcshop-tab-gifts" class="tcshop-tab" data-tab="gifts" style="flex:1;padding:5px;border-radius:6px;">Подарки</button>
-          </div>
-          <label style="display:flex;align-items:center;gap:6px;margin-bottom:6px;cursor:pointer;">
-              <input type="checkbox" id="tcshop-honey"> Можно тратить мёд
-          </label>
-          <div style="font-size:11px;opacity:0.8;margin-bottom:6px;">В строке — сколько купить (любое число, 0 = не брать). Выбрано: <b id="tcshop-picked">0</b></div>
-          <input id="tcshop-search" type="text" placeholder="Поиск по названию..." style="width:100%;box-sizing:border-box;padding:5px 8px;border-radius:10px;border:1px solid rgba(209,148,92,0.28);background:rgba(255,250,240,0.55);color:#2f261c;margin-bottom:6px;">
-          <label style="display:flex;align-items:center;gap:6px;margin-bottom:6px;cursor:pointer;font-size:11px;">
-              <input type="checkbox" id="tcshop-only"> Только с количеством
-          </label>
-          <div style="display:flex;gap:4px;margin-bottom:6px;">
-              <button id="tcshop-scan" style="flex:1;padding:4px;border-radius:6px;font-size:11px;">Считать витрину</button>
-              <button id="tcshop-tug2mix" style="flex:1;padding:4px;border-radius:6px;font-size:11px;">Тугри → микстуры</button>
-              <button id="tcshop-clear" style="padding:4px 8px;border-radius:6px;font-size:11px;">Сброс</button>
-          </div>
-          <div id="tcshop-list" style="max-height:260px;overflow:auto;margin-bottom:8px;"></div>
-          <div id="tcshop-log" style="max-height:140px;overflow:auto;font-size:11px;opacity:0.9;border-top:1px solid rgba(255,255,255,0.15);padding-top:6px;"></div>
-      `;
-
-      function paintTabs() {
-          body.querySelectorAll('.tcshop-tab').forEach((b) => {
-              const on = b.getAttribute('data-tab') === cfg.tab;
-              b.style.background = on ? 'rgba(80,140,255,0.45)' : '';
-              b.style.fontWeight = on ? '700' : '';
+      /* ========================= ОЧЕРЕДЬ ЗАКУПКИ ========================= */
+      function buildJobs() {
+          const catalog = loadCatalog() || [];
+          const jobs = [];
+          catalog.forEach((it) => {
+              const n = getQty(it.section, it.id);
+              if (n <= 0) return;
+              if (it.pay === 'honey' && !cfg.allowHoney) return;
+              jobs.push({ id: String(it.id), section: it.section, kind: it.kind, name: it.name, pay: it.pay, price: it.price, img: it.img, n: n, done: 0, status: 'waiting' });
           });
+          return jobs;
       }
 
-      document.getElementById('tcshop-honey').checked = !!cfg.allowHoney;
-      document.getElementById('tcshop-only').checked = !!cfg.onlyPicked;
-      document.getElementById('tcshop-search').value = cfg.q || '';
-      paintTabs();
-      renderList();
-      paintLog();
-
-      document.getElementById('tcshop-honey').onchange = (e) => { cfg.allowHoney = !!e.target.checked; saveCfg(); };
-      document.getElementById('tcshop-only').onchange = (e) => { cfg.onlyPicked = !!e.target.checked; saveCfg(); renderList(); };
-      document.getElementById('tcshop-search').oninput = (e) => { cfg.q = e.target.value || ''; saveCfg(); renderList(); };
-      body.querySelectorAll('.tcshop-tab').forEach((b) => {
-          b.onclick = () => { cfg.tab = b.getAttribute('data-tab'); saveCfg(); paintTabs(); renderList(); };
-      });
-      document.getElementById('tcshop-scan').onclick = () => {
-          const n = scanPage();
-          if (!n) logLine('Откройте Киоск или Подарки и нажмите ещё раз');
-          else { logLine('С витрины: ' + n + ' шт.'); renderList(); }
-      };
-      document.getElementById('tcshop-clear').onclick = () => {
-          qtyMap = {};
-          saveQty();
-          renderList();
-          logLine('Числа сброшены');
-      };
-      document.getElementById('tcshop-tug2mix').onclick = () => { convertTugToMix(); };
-
-      let ox = 0, oy = 0, drag = false;
-      ui.panel.addEventListener('mousedown', (e) => {
-          if (e.target.closest('button') || e.target.closest('input') || e.target.closest('#tcshop-list')) return;
-          drag = true;
-          ox = e.clientX - ui.panel.offsetLeft;
-          oy = e.clientY - ui.panel.offsetTop;
-      });
-      document.addEventListener('mousemove', (e) => {
-          if (!drag) return;
-          ui.panel.style.left = (e.clientX - ox) + 'px';
-          ui.panel.style.top = (e.clientY - oy) + 'px';
-      });
-      document.addEventListener('mouseup', () => { drag = false; });
-
-      async function pause(a, b) {
-          const ms = a + Math.floor(Math.random() * Math.max(1, (b - a)));
-          await sess.sleep(ms);
-          await sess.waitWhilePaused();
+      function jobStatusCls(status) {
+          switch (status) {
+              case 'waiting': return 'tcjob-waiting';
+              case 'processing': return 'tcjob-processing';
+              case 'ok': return 'tcjob-ok';
+              case 'error': return 'tcjob-error';
+              default: return 'tcjob-waiting';
+          }
       }
 
-      function normPath(p) {
-          return String(p || '').replace(/\/+$/, '') || '/';
+      function paintQueue() {
+          const wrap = document.getElementById('tcshop-queue');
+          if (!wrap || !runState || !runState.jobs) { if (wrap) wrap.innerHTML = ''; return; }
+          const jobs = runState.jobs;
+          let doneCount = 0, errorCount = 0, waitCount = 0, procCount = 0;
+          jobs.forEach((j) => { if (j.status === 'ok') doneCount++; else if (j.status === 'error') errorCount++; else if (j.status === 'processing') procCount++; else waitCount++; });
+          const header = `<div style="font-size:11px;opacity:0.8;margin-bottom:6px;display:flex;gap:12px;">
+              <span>Ожидают: <b style="color:#9a6a10">${waitCount}</b></span>
+              <span>Выполнено: <b style="color:#1f7a48">${doneCount}</b></span>
+              <span>Ошибок: <b style="color:#b3392f">${errorCount}</b></span>
+              <span>Всего: <b>${jobs.length}</b></span>
+          </div>`;
+          let curHtml = '';
+          if (runState.currentJobIdx != null && jobs[runState.currentJobIdx]) {
+              const cj = jobs[runState.currentJobIdx];
+              curHtml = `<div style="margin-bottom:8px;padding:8px;border-radius:8px;border:1px solid rgba(209,148,92,0.35);background:rgba(255,248,236,0.55);">
+                  <div style="font-weight:700;font-size:12px;margin-bottom:4px;">Сейчас: ${cj.name} ×${cj.n} (${cj.done}/${cj.n})</div>
+                  <div style="font-size:11px;opacity:0.75;">${sectionLabel(cj.section)} · ${PAY_RU[cj.pay] || cj.pay}</div>
+              </div>`;
+          }
+          const rows = jobs.map((j) => {
+              const cls = jobStatusCls(j.status);
+              const label = j.status === 'ok' ? 'Готово' : (j.status === 'error' ? 'Ошибка' : (j.status === 'processing' ? 'Закупается' : 'В очереди'));
+              return `<div class="tcjob-row ${cls}" style="display:flex;align-items:center;gap:8px;padding:6px;border-radius:8px;border:1px solid rgba(209,148,92,0.18);background:rgba(255,250,240,0.25);margin-bottom:4px;">
+                  <div style="flex:0 0 32px;font-size:18px;">${j.status === 'ok' ? '✅' : (j.status === 'error' ? '❌' : (j.status === 'processing' ? '⏳' : '⏳'))}</div>
+                  <div style="flex:1;min-width:0;">
+                      <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${j.name}</div>
+                      <div style="font-size:10px;opacity:0.7;">${label} · ${j.done}/${j.n} · ${sectionLabel(j.section)}</div>
+                  </div>
+                  <div style="font-size:11px;opacity:0.8;white-space:nowrap;">${j.done}/${j.n}</div>
+              </div>`;
+          }).join('');
+          wrap.innerHTML = header + curHtml + rows;
       }
+
+      /* ========================= ПОКУПКА ОДНОЙ ЕДИНИЦЫ ========================= */
+      function normPath(p) { return String(p || '').replace(/\/+$/, '') || '/'; }
 
       function unlockNav() {
           try {
-              if (typeof MoswarLib !== 'undefined' && MoswarLib.Navigation && MoswarLib.Navigation.unlock) {
-                  MoswarLib.Navigation.unlock();
-              }
+              if (typeof MoswarLib !== 'undefined' && MoswarLib.Navigation && MoswarLib.Navigation.unlock) MoswarLib.Navigation.unlock();
           } catch (e) {}
-      }
-
-      function showAllShopFilter() {
-          const links = document.querySelectorAll('.filters a.dashedlink, a[href*="Shop.filter"]');
-          for (let i = 0; i < links.length; i++) {
-              const t = (links[i].textContent || '').replace(/\s+/g, ' ').trim();
-              if (t === 'Все') {
-                  try { links[i].click(); } catch (e) {}
-                  return;
-              }
-          }
-          try {
-              const Shop = (typeof unsafeWindow !== 'undefined' && unsafeWindow.Shop) || window.Shop;
-              if (Shop && typeof Shop.filter === 'function') Shop.filter();
-          } catch (e) {}
-      }
-
-      function presentFormReady() {
-          const panel = document.getElementById('present-panel');
-          if (!panel) return false;
-          return !!(panel.querySelector('#present-form') && panel.querySelector('#to-me'));
-      }
-
-      function ensurePresentHooks() {
-          if (presentFormReady()) return true;
-          const panel = document.getElementById('present-panel');
-          if (!panel) return false;
-          let form = panel.querySelector('#present-form') || panel.querySelector('form');
-          if (!form) return false;
-          if (!form.id) form.id = 'present-form';
-          if (!panel.querySelector('#to-me')) {
-              const me = document.createElement('input');
-              me.type = 'checkbox';
-              me.id = 'to-me';
-              me.name = 'to_me';
-              me.value = '1';
-              me.checked = true;
-              me.setAttribute('checked', 'checked');
-              form.insertBefore(me, form.firstChild);
-          }
-          return presentFormReady();
       }
 
       async function goSection(path, opts) {
           opts = opts || {};
-          const needPresent = !!opts.needPresent;
           unlockNav();
           if (normPath(location.pathname) === normPath(path)) {
-              if (document.querySelector('ul.objects.shop-objects li.object, #content.shop li.object')) {
-                  if (!needPresent) return true;
-                  if (presentFormReady() || ensurePresentHooks()) return true;
+              if (document.querySelector('ul.objects.shop-objects li.object, ul.objects li.object, #content.shop li.object')) {
+                  if (!opts.needPresent) return true;
+                  return !!document.getElementById('present-panel');
               }
           }
           try {
-              if (typeof MoswarLib !== 'undefined' && MoswarLib.Navigation && typeof MoswarLib.Navigation.goToUrl === 'function') {
-                  MoswarLib.Navigation.goToUrl(path);
-              } else if (typeof AngryAjax !== 'undefined' && typeof AngryAjax.goToUrl === 'function') {
-                  AngryAjax.goToUrl(path);
-              } else {
-                  location.href = path;
-              }
-          } catch (e) {
-              location.href = path;
-          }
+              if (typeof MoswarLib !== 'undefined' && MoswarLib.Navigation && typeof MoswarLib.Navigation.goToUrl === 'function') MoswarLib.Navigation.goToUrl(path);
+              else if (typeof AngryAjax !== 'undefined' && typeof AngryAjax.goToUrl === 'function') AngryAjax.goToUrl(path);
+              else location.href = path;
+          } catch (e) { location.href = path; }
           for (let i = 0; i < 80; i++) {
               if (sess.isAborted()) return false;
               await sess.sleep(250);
               await sess.waitWhilePaused();
-              if (normPath(location.pathname) === normPath(path) && document.querySelector('ul.objects.shop-objects li.object, #content.shop li.object')) {
-                  if (!needPresent) return true;
-                  if (presentFormReady() || ensurePresentHooks()) return true;
+              if (normPath(location.pathname) === normPath(path) && document.querySelector('ul.objects.shop-objects li.object, ul.objects li.object, #content.shop li.object')) {
+                  if (!opts.needPresent) return true;
+                  return !!document.getElementById('present-panel');
               }
           }
-          if (!needPresent) return !!document.querySelector('ul.objects.shop-objects li.object');
-          return presentFormReady() || ensurePresentHooks();
+          return !!document.querySelector('ul.objects.shop-objects li.object, ul.objects li.object');
       }
 
-      function cardById(id) {
-          return document.querySelector('#content li.object[rel="' + id + '"], ul.objects.shop-objects li.object[rel="' + id + '"]');
-      }
+      function cardById(id) { return document.querySelector('#content li.object[rel="' + id + '"], ul.objects.shop-objects li.object[rel="' + id + '"], ul.objects li.object[rel="' + id + '"]'); }
 
       function buyBtn(card, id) {
           return card.querySelector('.button[data-button-for-id="' + id + '"] span.f') || card.querySelector('.actions span.f, .button span.f');
@@ -21064,31 +21410,52 @@ body.mw-helper-tip-on .simple-tooltip {
           return cardById(id);
       }
 
-      function reloadShop(path) {
-          persistRun();
-          unlockNav();
-          logLine('  обновляю страницу и продолжу');
-          location.href = path;
+      function readAmount(inp) { return parseInt(String(inp && inp.value != null ? inp.value : '').replace(/\D/g, ''), 10) || 0; }
+
+      function pageShop() {
+          try { const w = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window; return w.Shop || null; } catch (e) { return null; }
+      }
+
+      function setAmountRaw(inp, want) {
+          if (!inp) return;
+          try { inp.removeAttribute('max'); } catch (e) {}
+          try { inp.maxLength = 16; } catch (e) {}
+          inp.value = String(want);
+      }
+
+      function muteCountCap(fn) {
+          const Shop = pageShop();
+          let orig;
+          try { if (Shop) { orig = Shop.onCountChange; Shop.onCountChange = function () {}; } } catch (e) {}
+          try { return fn(); } finally { try { if (Shop && orig !== undefined) Shop.onCountChange = orig; } catch (e) {} }
       }
 
       function presentPanel() {
           const el = document.getElementById('present-panel');
-          if (!el) return null;
-          const st = (el.style && el.style.display) || '';
-          if (st === 'none') return null;
-          if (st === 'block' || el.offsetWidth > 0 || el.offsetHeight > 0) return el;
+          if (el && el.offsetParent !== null) return el;
+          const panels = document.querySelectorAll('.padding, .gift-panel, .present-panel, .block-rounded');
+          for (let i = 0; i < panels.length; i++) {
+              const p = panels[i];
+              if (p.offsetParent === null) continue;
+              const t = (p.textContent || '').replace(/\s+/g, ' ').trim();
+              if (/Подарить подарок/.test(t)) return p;
+          }
           return null;
       }
 
-      function presentErrorText(panel) {
-          if (!panel) return '';
-          const wrap = panel.querySelector('.report');
-          if (wrap) {
-              const ds = (wrap.style && wrap.style.display) || '';
-              if (ds === 'none') return '';
+      function ensurePresentHooks() {
+          const panel = presentPanel();
+          if (!panel) return false;
+          let form = panel.querySelector('#present-form') || panel.querySelector('form');
+          if (!form) return false;
+          if (!form.id) form.id = 'present-form';
+          if (!panel.querySelector('#to-me')) {
+              const me = document.createElement('input');
+              me.type = 'checkbox'; me.id = 'to-me'; me.name = 'to_me'; me.value = '1'; me.checked = true;
+              me.setAttribute('checked', 'checked');
+              form.insertBefore(me, form.firstChild);
           }
-          const err = panel.querySelector('.report .error, .error');
-          return err ? (err.textContent || '').replace(/\s+/g, ' ').trim() : '';
+          return true;
       }
 
       function popupKind() {
@@ -21113,10 +21480,7 @@ body.mw-helper-tip-on .simple-tooltip {
               if (!n || n.offsetParent === null) continue;
               if (n.closest && n.closest('#present-panel')) continue;
               const t = (n.textContent || '').replace(/\s+/g, ' ').trim();
-              if (/^(ок|купить|да|подтвердить|продолжить)/i.test(t)) {
-                  n.click();
-                  return true;
-              }
+              if (/^(ок|купить|да|подтвердить|продолжить)/i.test(t)) { n.click(); return true; }
           }
           return false;
       }
@@ -21124,9 +21488,10 @@ body.mw-helper-tip-on .simple-tooltip {
       function clickPresentGive(panel) {
           const me = panel.querySelector('#to-me');
           if (me && !me.checked) me.click();
-          const buttons = panel.querySelectorAll('#present-form button, form.gift-form button');
+          const buttons = panel.querySelectorAll('button');
           for (let i = 0; i < buttons.length; i++) {
               const b = buttons[i];
+              if (b.offsetParent === null) continue;
               const t = (b.textContent || '').replace(/\s+/g, ' ').trim();
               if (t !== 'Подарить') continue;
               b.click();
@@ -21141,10 +21506,7 @@ body.mw-helper-tip-on .simple-tooltip {
           const buttons = panel.querySelectorAll('button');
           for (let i = 0; i < buttons.length; i++) {
               const t = (buttons[i].textContent || '').replace(/\s+/g, ' ').trim();
-              if (t === 'Отмена') {
-                  (buttons[i].querySelector('span.f') || buttons[i]).click();
-                  return;
-              }
+              if (t === 'Отмена') { (buttons[i].querySelector('span.f') || buttons[i]).click(); return; }
           }
           try { panel.style.display = 'none'; } catch (e) {}
       }
@@ -21166,93 +21528,49 @@ body.mw-helper-tip-on .simple-tooltip {
           const panel = await waitPresentPanel(10000);
           if (!panel) {
               const kind = popupKind();
-              if (kind === 'nomoney') {
-                  clickConfirm();
-                  return 'nomoney';
-              }
+              if (kind === 'nomoney') { clickConfirm(); return 'nomoney'; }
               if (kind === 'honey') return cfg.allowHoney ? 'ok' : 'honey_block';
               return 'need_reload';
           }
-          if (!panel.querySelector('#to-me')) ensurePresentHooks();
-          await pause(280, 520);
+          ensurePresentHooks();
+          await pauseMs(280, 520);
+          await new Promise(r => setTimeout(r, 350));
           if (!clickPresentGive(panel)) return 'need_reload';
           const until = Date.now() + 10000;
+          let errorSeen = false;
           while (Date.now() < until) {
               if (sess.isAborted()) return 'stop';
               const live = presentPanel();
               if (!live) return 'ok';
-              const err = presentErrorText(live);
+              const err = panel.querySelector('.report .error, .error');
               if (err) {
+                  const et = (err.textContent || '').toLowerCase();
+                  if (/недостаточно|не хватает|мало/.test(et)) { closePresentPanel(); return 'nomoney'; }
+                  errorSeen = true;
                   closePresentPanel();
-                  if (/недостаточно|не хватает|мало/.test(err.toLowerCase())) return 'nomoney';
-                  logLine('  окно: ' + err);
                   return 'form_error';
               }
               await sess.sleep(140);
           }
-          return presentPanel() ? 'need_reload' : 'ok';
+          return errorSeen ? 'need_reload' : 'ok';
       }
 
-      async function handleAfterClick() {
-          await pause(400, 800);
-          const kind = popupKind();
-          if (kind === 'present') return await completePresentDialog();
-          if (kind === 'nomoney') {
-              clickConfirm();
-              return 'nomoney';
-          }
-          if (kind === 'honey') {
-              if (!cfg.allowHoney) return 'honey_block';
-              clickConfirm();
-              await pause(350, 700);
-          }
-          return 'ok';
+      async function pauseMs(a, b) {
+          const ms = a + Math.floor(Math.random() * Math.max(1, (b - a)));
+          await sess.sleep(ms);
+          await sess.waitWhilePaused();
       }
 
-      function readAmount(inp) {
-          return parseInt(String(inp && inp.value != null ? inp.value : '').replace(/\D/g, ''), 10) || 0;
-      }
-
-      function pageShop() {
-          try {
-              const w = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
-              return w.Shop || null;
-          } catch (e) { return null; }
-      }
-
-      function setAmountRaw(inp, want) {
-          if (!inp) return;
-          try { inp.removeAttribute('max'); } catch (e) {}
-          try { inp.maxLength = 16; } catch (e) {}
-          inp.value = String(want);
-      }
-
-      function muteCountCap(fn) {
-          const Shop = pageShop();
-          let orig;
-          try {
-              if (Shop) {
-                  orig = Shop.onCountChange;
-                  Shop.onCountChange = function () {};
-              }
-          } catch (e) {}
-          try { return fn(); }
-          finally {
-              try { if (Shop && orig !== undefined) Shop.onCountChange = orig; } catch (e) {}
-          }
-      }
-
-      async function purchaseOnce(item, left) {
-          const isGift = item.kind === 'present' || item.section === 'gifts';
-          if (isGift && !ensurePresentHooks()) return { status: 'need_reload', bought: 0 };
-          const card = await waitCard(item.id, 12000);
+      async function purchaseItem(job) {
+          const isGift = job.kind === 'present' || job.section === 'gifts';
+          const card = await waitCard(job.id, 12000);
           if (!card) return { status: 'missing', bought: 0 };
-          if (payOfCard(card) === 'honey' && !cfg.allowHoney) return { status: 'honey', bought: 0 };
-          const btn = buyBtn(card, item.id);
+          if (job.pay === 'honey' && !cfg.allowHoney) return { status: 'honey_block', bought: 0 };
+          const btn = buyBtn(card, job.id);
           if (!btn) return { status: 'missing', bought: 0 };
+          const step = Math.max(1, job.n - job.done);
           if (!isGift) {
               const inp = card.querySelector('input[name="amount"]');
-              const step = Math.max(1, left);
               try {
                   muteCountCap(() => {
                       setAmountRaw(inp, step);
@@ -21261,319 +21579,277 @@ body.mw-helper-tip-on .simple-tooltip {
               } catch (e) { return { status: 'retry', bought: 0 }; }
               const r = await handleAfterClick();
               if (r === 'ok') return { status: 'ok', bought: step };
-              if (r === 'no_dialog' || r === 'no_give_btn' || r === 'stuck') return { status: 'need_reload', bought: 0 };
+              if (r === 'need_reload' || r === 'stuck') return { status: 'need_reload', bought: 0 };
               return { status: r, bought: 0 };
           }
           try { btn.click(); } catch (e) { return { status: 'need_reload', bought: 0 }; }
-          const r = await completePresentDialog();
-          if (r === 'ok') return { status: 'ok', bought: 1 };
-          if (r === 'no_dialog' || r === 'no_give_btn' || r === 'stuck' || r === 'need_reload') {
-              return { status: 'need_reload', bought: 0 };
+          await pauseMs(400, 800);
+          await sess.waitWhilePaused();
+          if (sess.isAborted()) return { status: 'stop', bought: 0 };
+          const kind = popupKind();
+          if (kind === 'nomoney') { clickConfirm(); return 'nomoney'; }
+          if (kind === 'honey') {
+              if (!cfg.allowHoney) return 'honey_block';
+              clickConfirm();
           }
-          return { status: r, bought: 0 };
+          if (isGift) {
+              const r = await completePresentDialog();
+              if (r === 'ok') return { status: 'ok', bought: 1 };
+              return { status: r, bought: 0 };
+          }
+          if (clickConfirm()) { return { status: 'ok', bought: 1 }; }
+          return { status: 'ok', bought: 1 };
       }
 
-      function buildJobsFromPlan() {
-          const jobs = [];
-          catalog().forEach((it) => {
-              const n = getQty(it);
-              if (n <= 0) return;
-              if (it.pay === 'honey' && !cfg.allowHoney) return;
-              jobs.push({
-                  id: String(it.id),
-                  section: it.section,
-                  kind: it.kind,
-                  name: it.name,
-                  pay: it.pay,
-                  n: n,
-                  done: 0
-              });
-          });
-          return jobs;
+      async function handleAfterClick() {
+          await pauseMs(400, 800);
+          const kind = popupKind();
+          if (kind === 'present') return await completePresentDialog();
+          if (kind === 'nomoney') { clickConfirm(); return 'nomoney'; }
+          if (kind === 'honey') {
+              if (!cfg.allowHoney) return 'honey_block';
+              clickConfirm();
+              await pauseMs(350, 700);
+          }
+          return 'ok';
       }
 
-      let reloading = false;
+      /* ========================= ЗАПУСК / ОСТАНОВКА ОЧЕРЕДИ ========================= */
+      function stopRun(reason) {
+          if (runState) { runState.running = false; runState.paused = false; saveRun(); }
+          sess.session.aborted = true;
+          sess.session.running = false;
+          sess.session.paused = false;
+          clearRun();
+          runState = null;
+          paintButtons();
+          paintQueue();
+          
+      }
 
-      async function runPlan() {
-          if (!runState || !runState.jobs || !runState.jobs.length) {
-              logLine('План пуст: поставьте числа больше 0');
-              return;
-          }
+      async function runQueue() {
+          if (!runState || !runState.jobs || !runState.jobs.length) { logLine('Очередь пуста'); return; }
           let lastSec = '';
           for (let i = 0; i < runState.jobs.length; i++) {
               if (sess.isAborted()) return;
-              runState.idx = i;
-              persistRun();
+              runState.currentJobIdx = i;
+              saveRun();
+              paintQueue();
+              
               const job = runState.jobs[i];
-              if ((job.done || 0) >= job.n) continue;
-              const item = catalog().find((it) => String(it.id) === String(job.id) && it.section === job.section) || job;
-              const path = job.section === 'gifts' ? '/shop/section/gifts/' : '/shop/section/pharmacy/';
+              if ((job.done || 0) >= job.n) { job.status = 'ok'; continue; }
+              const path = job.section === 'gifts' ? '/shop/section/gifts/' : (job.section === 'berezka' ? 'https://www.moswar.ru/berezka/section/mixed/' : '/shop/section/pharmacy/');
               if (lastSec !== job.section) {
-                  logLine(job.section === 'gifts' ? 'Подарки...' : 'Киоск...');
-                  const ok = await goSection(path, { needPresent: job.section === 'gifts' });
+                  logLine(sectionLabel(job.section) + '…');
+                  const ok = await goSection(path, { needPresent: false });
                   if (sess.isAborted()) return;
-                  if (!ok || (job.section === 'gifts' && !ensurePresentHooks())) {
-                      reloading = true;
-                      reloadShop(path);
-                      return;
-                  }
-                  showAllShopFilter();
-                  await pause(400, 800);
-                  scanPage();
+                  if (!ok) { logLine('Не удалось открыть раздел ' + sectionLabel(job.section)); stopRun('stop'); return; }
+                  await pauseMs(400, 800);
+                  paintWallet();
                   lastSec = job.section;
               }
-              logLine(job.name + ' ×' + job.n + (job.done ? (' (уже ' + job.done + ')') : '') + (job.section === 'gifts' ? ' (каждое окно «Подарить»)' : ''));
+              job.status = 'processing';
+              paintQueue();
+              
+              logLine(job.name + ' ×' + job.n + ' (уже ' + job.done + ')');
               while ((job.done || 0) < job.n) {
                   if (sess.isAborted()) return;
                   await sess.waitWhilePaused();
-                  const left = job.n - (job.done || 0);
-                  const res = await purchaseOnce(item, left);
+                  const res = await purchaseItem(job);
                   if (res.status === 'ok' && res.bought > 0) {
-                      if (res.bought < left && job.section === 'pharmacy' && !job._packNote) {
-                          job._packNote = true;
-                          logLine('  витрина максимум ' + res.bought + ' за клик, докупаю пачками');
-                      }
                       job.done = (job.done || 0) + res.bought;
                       if (job.done > job.n) job.done = job.n;
-                      setQtyLeft(job, job.n - job.done);
-                      persistRun();
-                      renderList();
-                      if (job.section === 'pharmacy' && res.bought === left) {
-                          logLine('  купил разово ' + fmtNum(res.bought));
-                      } else if (job.done < job.n) {
-                          logLine(job.section === 'gifts'
-                              ? '  подарил ' + job.done + '/' + job.n
-                              : '  купил ' + job.done + '/' + job.n);
-                      }
-                      if (job.section === 'gifts' && !ensurePresentHooks()) {
-                          reloading = true;
-                          reloadShop(path);
-                          return;
-                      }
-                      await pause(700, 1400);
+                      saveRun();
+                      renderCatalog();
+                      paintQueue();
+                      
+                      logLine(' окуплено: ' + job.name + ' ' + job.done + '/' + job.n);
+                      if (job.done >= job.n) { job.status = 'ok'; logLine('  готово: ' + job.name); }
+                      await pauseMs(700, 1400);
                       continue;
                   }
                   if (res.status === 'stop') return;
-                  if (res.status === 'need_reload') {
-                      reloading = true;
-                      reloadShop(path);
-                      return;
-                  }
+if (res.status === 'need_reload') {
+                  logLine('  перезагрузка раздела…');
+                  job.status = 'error';
+                  paintQueue();
+                  continue;
+              }
                   if (res.status === 'missing') {
-                      logLine('  нет на витрине — жду и пробую снова');
-                      showAllShopFilter();
-                      await pause(1500, 2500);
+                      logLine('  нет на витрине, повтор через паузу');
+                      await pauseMs(1500, 2500);
                       const ok2 = await goSection(path, { needPresent: job.section === 'gifts' });
-                      if (!ok2) { reloading = true; reloadShop(path); return; }
-                      scanPage();
+                      if (!ok2) { stopRun('stop'); return; }
+                      paintWallet();
                       lastSec = job.section;
                       continue;
                   }
                   if (res.status === 'nomoney') {
-                      logLine('  не хватает валюты — жду и пробую снова');
+                      logLine('  недостаточно валюты — закупка остановлена');
                       clickConfirm();
-                      await pause(4000, 6000);
-                      continue;
+                      job.status = 'error';
+                      paintQueue();
+                      break;
                   }
-                  if (res.status === 'honey' || res.status === 'honey_block') {
-                      logLine('  мёд выключен — включи галочку или нажми Стоп');
-                      await pause(3000, 4000);
-                      continue;
+                  if (res.status === 'honey_block' || res.status === 'honey') {
+                      logLine('  покупка на мёд запрещена — пропуск');
+                      job.status = 'error';
+                      paintQueue();
+                      break;
                   }
                   if (res.status === 'form_error') {
-                      logLine('  ошибка формы — пробую снова');
+                      logLine('  ошибка формы, повтор');
                       closePresentPanel();
-                      await pause(800, 1400);
+                      await pauseMs(800, 1400);
                       continue;
                   }
-                  logLine('  ' + (res.status || 'сбой') + ' — пробую снова');
-                  await pause(1000, 1800);
-              }
-              logLine('  готово: ' + job.name);
-          }
-      }
-
-      function fmtNum(n) {
-          return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-      }
-
-      function parseWalletTitle(title) {
-          const t = String(title || '');
-          const m = t.match(/(\d[\d\s]*)/);
-          if (!m) return -1;
-          const n = parseInt(m[1].replace(/[^\d]/g, ''), 10);
-          return isNaN(n) ? -1 : n;
-      }
-
-      function parseCompactMoney(s) {
-          const t = String(s || '').replace(/\u00a0/g, ' ').replace(',', '.').trim();
-          const m = t.match(/([\d.]+)\s*([kKmMbBтркмдТРКМД]?)/);
-          if (!m) return -1;
-          const v = parseFloat(m[1]);
-          if (isNaN(v)) return -1;
-          const u = (m[2] || '').toLowerCase();
-          let mul = 1;
-          if (u === 'k' || u === 'к') mul = 1e3;
-          else if (u === 'm' || u === 'м') mul = 1e6;
-          else if (u === 'b' || u === 'д') mul = 1e9;
-          return Math.floor(v * mul);
-      }
-
-      function pageWin() {
-          try { if (typeof unsafeWindow !== 'undefined' && unsafeWindow) return unsafeWindow; } catch (e) {}
-          return window;
-      }
-
-      function readTugriki() {
-          const block = document.querySelector('ul.wallet li.tugriki-block, li.tugriki-block, .wallet .tugriki-block');
-          if (block) {
-              const fromTitle = parseWalletTitle(block.getAttribute('title'));
-              if (fromTitle > 0) return fromTitle;
-              const span = block.querySelector('span[rel="money"]');
-              if (span) {
-                  const compact = parseCompactMoney(span.textContent);
-                  if (compact > 0) return compact;
+                  logLine('  сбой (' + (res.status || 'неизвестно') + '), повтор');
+                  await pauseMs(1000, 1800);
               }
           }
-          const w = pageWin();
-          try {
-              const $ = w.jQuery || w.$;
-              if ($ && typeof $ === 'function' && $('li.tugriki-block').length) {
-                  const fromTitle = parseWalletTitle($('li.tugriki-block').attr('title'));
-                  if (fromTitle > 0) return fromTitle;
-              }
-          } catch (e) {}
-          try {
-              const p = w.player;
-              if (p) {
-                  const cand = [p.tugriki, p.money, p.tugrik];
-                  for (let i = 0; i < cand.length; i++) {
-                      const n = parseInt(String(cand[i] == null ? '' : cand[i]).replace(/[^\d]/g, ''), 10);
-                      if (!isNaN(n) && n > 100) return n;
-                  }
-              }
-          } catch (e) {}
-          return 0;
-      }
-
-      function convertTugToMix() {
-          if (sess.session.running && !sess.session.aborted) {
-              logLine('Сначала Стоп');
-              return;
-          }
-          const leftover = runState && runState.running && runState.jobs && runState.jobs.some((j) => (j.done || 0) < j.n);
-          if (leftover) {
-              logLine('Есть незавершённая закупка — Стоп или Продолжить');
-              return;
-          }
-          const tug = readTugriki();
-          const n = Math.floor(tug / MIX_PRICE);
-          if (n < 1) {
-              logLine(tug > 0
-                  ? ('Тугри: ' + fmtNum(tug) + ' — мало на микстуру')
-                  : 'Не вижу тугрики в шапке персонажа');
-              return;
-          }
-          qtyMap['pharmacy:' + MIX_ID] = n;
-          saveQty();
-          cfg.tab = 'pharmacy';
-          saveCfg();
-          paintTabs();
-          renderList();
-          runState = {
-              running: true,
-              paused: false,
-              jobs: [{
-                  id: MIX_ID,
-                  section: 'pharmacy',
-                  kind: 'buy',
-                  name: 'Микстура',
-                  pay: 'tugriki',
-                  n: n,
-                  done: 0
-              }],
-              idx: 0,
-              ts: Date.now()
-          };
-          persistRun();
-          startLoop(true, 'Тугри ' + fmtNum(tug) + ' → микстур ' + fmtNum(n) + ' (по ' + MIX_PRICE + ')');
-      }
-
-      async function startLoop(fromRestore, note) {
-          if (sess.session.running && !sess.session.aborted) return;
-          reloading = false;
-          if (!fromRestore) {
-              const jobs = buildJobsFromPlan();
-              if (!jobs.length) {
-                  logLine('План пуст: поставьте числа больше 0');
-                  return;
-              }
-              runState = { running: true, paused: false, jobs: jobs, idx: 0, ts: Date.now() };
-              persistRun();
-              logLine('Старт: ' + jobs.length + ' позиций');
+          const left = runState.jobs.some((j) => (j.done || 0) < j.n && j.status !== 'error');
+          if (!left) {
+              clearRun();
+              runState = null;
+              logLine('Закупка завершена');
+              try { Utils.sendTelegram('🛒 <b>Закупка ТЦ:</b> очередь завершена'); } catch (e) {}
           } else {
-              if (!runState || !runState.jobs || !runState.jobs.length) return;
-              runState.running = true;
-              runState.paused = false;
-              persistRun();
-              logLine(note || 'Продолжаю после обновления страницы');
+              saveRun();
           }
+          sess.session.running = false;
+          paintButtons();
+          paintQueue();
+          
+      }
+
+      function startQueue(fromRestore) {
+          if (sess.session.running && !sess.session.aborted) return;
+          const jobs = buildJobs();
+          if (!jobs.length) { logLine('Нothing to buy: выберите товары и укажите количество'); return; }
+          runState = { running: true, paused: false, jobs: jobs, currentJobIdx: 0, ts: Date.now() };
+          saveRun();
           sess.markRunning(true);
           sess.session.aborted = false;
           sess.session.paused = false;
+          logLine('Старт закупки: ' + jobs.length + ' позиций');
           paintButtons();
-          try {
-              await runPlan();
-          } catch (e) {
-              logLine('Ошибка: ' + (e && e.message ? e.message : e));
-              persistRun();
-          } finally {
-              if (reloading) return;
-              const aborted = sess.session.aborted;
-              const left = runState && runState.jobs && runState.jobs.some((j) => (j.done || 0) < j.n);
-              if (!aborted && !left) {
-                  clearRun();
-                  runState = null;
-                  logLine('Готово');
-                  try { Utils.sendTelegram('🛒 <b>Закупка ТЦ:</b> список закуплен'); } catch (e) {}
-              } else if (!aborted && left) {
-                  persistRun();
-              }
-              sess.session.running = false;
-              paintButtons();
-          }
+          paintQueue();
+          
+          runQueue();
       }
 
-      document.getElementById('tcshop-start').onclick = () => {
-          if (sess.session.running && !sess.session.aborted) return;
-          const leftover = runState && runState.running && runState.jobs && runState.jobs.some((j) => (j.done || 0) < j.n);
-          startLoop(!!leftover);
+      /* ========================= СБОРКА ПАНЕЛИ ========================= */
+      body.innerHTML = `
+          <div style="display:flex;gap:6px;margin-bottom:8px;">
+              <button id="tcshop-start" class="mw-btn">▶ Старт</button>
+              <button id="tcshop-pause" class="mw-btn">⏸ Пауза</button>
+              <button id="tcshop-stop" class="mw-btn">⏹ Стоп</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:3px;margin-bottom:8px;padding:8px 10px;border-radius:10px;border:1px solid rgba(209,148,92,0.22);background:rgba(255,255,255,0.16);">
+              <div style="font-size:11px;line-height:1.35;"><b>Капитал:</b> <span id="tcshop-wallet">—</span></div>
+              <div style="font-size:11px;line-height:1.35;"><b>К оплате:</b> <span id="tcshop-total-cost">—</span></div>
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;margin-bottom:6px;cursor:pointer;font-size:12px;">
+              <input type="checkbox" id="tcshop-honey" style="width:16px;height:16px;accent-color:#d1945c;"> Можно тратить мёд
+          </label>
+          <div style="font-size:11px;opacity:0.8;margin-bottom:6px;">
+              Выбрано позиций: <b id="tcshop-picked">0</b> · единиц: <b id="tcshop-total">0</b>
+          </div>
+          <input id="tcshop-search" type="text" placeholder="Поиск по названию..." style="width:100%;box-sizing:border-box;padding:5px 8px;border-radius:10px;border:1px solid rgba(209,148,92,0.28);background:rgba(255,250,240,0.55);color:#2f261c;margin-bottom:6px;font-size:12px;">
+          <div style="display:flex;gap:6px;margin-bottom:8px;">
+              <button id="tcshop-refresh" style="flex:1;padding:5px 10px;border-radius:8px;border:1px solid rgba(209,148,92,0.28);background:rgba(255,250,240,0.45);color:#2f261c;cursor:pointer;font-size:12px;">Обновить каталог</button>
+              <button id="tcshop-clear" style="padding:5px 12px;border-radius:8px;border:1px solid rgba(209,148,92,0.28);background:rgba(255,250,240,0.45);color:#2f261c;cursor:pointer;font-size:12px;">Сброс</button>
+          </div>
+          <div id="tcshop-catalog" style="display:flex;flex-wrap:wrap;align-content:flex-start;flex:1 1 auto;min-height:180px;margin-bottom:8px;border:1px solid rgba(209,148,92,0.18);border-radius:8px;padding:6px;background:rgba(255,255,255,0.12);overflow-y:auto;"></div>
+          <div id="tcshop-queue" style="flex:0 0 auto;max-height:200px;overflow:auto;margin-bottom:8px;border:1px solid rgba(209,148,92,0.18);border-radius:8px;padding:6px;background:rgba(255,255,255,0.12);"></div>
+      `;
+
+      ui.panel.style.display = 'flex';
+      ui.panel.style.flexDirection = 'column';
+      ui.panel.style.maxHeight = '80vh';
+      body.style.display = 'flex';
+      body.style.flexDirection = 'column';
+      body.style.flex = '1 1 auto';
+      body.style.minHeight = '0';
+
+      document.getElementById('tcshop-honey').checked = !!cfg.allowHoney;
+      document.getElementById('tcshop-honey').onchange = (e) => { cfg.allowHoney = !!e.target.checked; saveCfg(); renderCatalog(); };
+      document.getElementById('tcshop-search').oninput = (e) => { cfg.q = e.target.value || ''; saveCfg(); renderCatalog(); };
+      document.getElementById('tcshop-refresh').onclick = async () => {
+          const btn = document.getElementById('tcshop-refresh');
+          btn.disabled = true;
+          btn.textContent = 'Обновляю…';
+          try {
+              await buildCatalog();
+              logLine('Каталог обновлён с витрины');
+              renderCatalog();
+              paintSummary();
+              paintWallet();
+          } catch (e) { logLine('Ошибка обновления каталога'); }
+          btn.disabled = false;
+          btn.textContent = 'Обновить каталог';
       };
+      document.getElementById('tcshop-clear').onclick = () => {
+          qtyMap = {};
+          saveQty();
+          renderCatalog();
+          paintSummary();
+          logLine('Выбор сброшен');
+      };
+      document.getElementById('tcshop-start').onclick = () => { startQueue(false); };
       document.getElementById('tcshop-pause').onclick = () => {
           if (runState && runState.running && runState.paused && !(sess.session.running && !sess.session.aborted)) {
-              startLoop(true);
+              sess.session.paused = false;
+              sess.session.running = true;
+              paintButtons();
+              runQueue();
               return;
           }
           sess.togglePause();
           paintButtons();
       };
-      document.getElementById('tcshop-stop').onclick = () => { sess.abort('stop'); paintButtons(); };
+      document.getElementById('tcshop-stop').onclick = () => { sess.abort('stop'); };
 
-      const bootSec = pageSection();
-      if (bootSec) {
-          cfg.tab = bootSec;
-          saveCfg();
-          paintTabs();
-          scanPage();
-          renderList();
-      }
+      renderCatalog();
+      paintSummary();
       paintButtons();
+      paintWallet();
+
       if (runState && runState.running && !runState.paused) {
-          setTimeout(() => { startLoop(true); }, 700);
+          setTimeout(() => { runQueue(); }, 700);
       } else if (runState && runState.running && runState.paused) {
-          logLine('Пауза сохранена — нажми Продолжить');
+          logLine('Пауза сохранена — нажмите Продолжить');
           paintButtons();
       }
+
+      /* ========================= КОНТРАКТ МОДУЛЯ (MyWay координатор) ========================= */
+      const tcshopContract = new MyWayModuleContract({
+          moduleId: 'tcshop',
+          name: 'Закупка ТЦ',
+          version: '2.0',
+          coordinator: CharacterControl,
+          priority: MODULE_PRIORITY.NORMAL,
+          incompatibleWith: [],
+          onStart: async () => {
+              if (runState && runState.running && !runState.paused) return;
+              if (runState && runState.running && runState.paused) {
+                  sess.session.paused = false;
+                  sess.session.running = true;
+                  paintButtons();
+                  runQueue();
+                  return;
+              }
+              startQueue(false);
+          },
+          onStop: async (reason) => { stopRun(reason || 'user'); },
+          onRequestControl: async () => { return true; },
+          onReleaseControl: async () => {},
+          onPause: async () => { if (runState) { runState.paused = true; saveRun(); } sess.togglePause(); paintButtons(); },
+          onResume: async () => { if (runState) { runState.paused = false; saveRun(); } sess.session.paused = false; sess.session.running = true; paintButtons(); runQueue(); },
+          onError: async (error) => { console.error('[tcshop] Contract error:', error); stopRun('error'); },
+          getState: () => ({ running: !!runState && runState.running, paused: !!runState && runState.paused, aborted: !!sess.session.aborted, jobs: runState ? runState.jobs.length : 0 })
+      });
+      CharacterControl.register(tcshopContract);
   },
   fubugs: function() {
       if (document.getElementById('fubugs-panel')) return;
@@ -22810,8 +23086,7 @@ body.mw-helper-tip-on .simple-tooltip {
       { id: 'shop_start', group: 'tcshop', menu: 'Запустить закупку', done: 'Закупка: старт', module: 'tcshop', click: 'tcshop-start', ru: ['закупка старт'] },
       { id: 'shop_pause', group: 'tcshop', menu: 'Пауза закупки', done: 'Закупка: пауза', module: 'tcshop', click: 'tcshop-pause', ru: ['закупка пауза'] },
       { id: 'shop_stop', group: 'tcshop', menu: 'Остановить закупку', done: 'Закупка: стоп', module: 'tcshop', click: 'tcshop-stop', ru: ['закупка стоп'] },
-      { id: 'shop_scan', group: 'tcshop', menu: 'Закупка: считать витрину', done: 'Закупка: читаю витрину', module: 'tcshop', click: 'tcshop-scan', ru: ['закупка витрина'] },
-      { id: 'shop_mix', group: 'tcshop', menu: 'Закупка: тугрики в микстуры', done: 'Закупка: тугрики в микстуры', module: 'tcshop', click: 'tcshop-tug2mix', ru: ['закупка микстуры'] },
+      { id: 'shop_scan', group: 'tcshop', menu: 'Закупка: считать витрину', done: 'Закупка: читаю витрину', module: 'tcshop', click: 'tcshop-refresh', ru: ['закупка витрина'] },
       { id: 'shop_clear', group: 'tcshop', menu: 'Закупка: сбросить список', done: 'Закупка: список сброшен', module: 'tcshop', click: 'tcshop-clear', ru: ['закупка сброс'] },
       { id: 'shop_kiosk', group: 'tcshop', menu: 'Закупка: вкладка киоск', done: 'Закупка: киоск', module: 'tcshop', click: 'tcshop-tab-pharmacy', ru: ['закупка киоск'] },
       { id: 'shop_gifts', group: 'tcshop', menu: 'Закупка: вкладка подарки', done: 'Закупка: подарки', module: 'tcshop', click: 'tcshop-tab-gifts', ru: ['закупка подарки'] },
