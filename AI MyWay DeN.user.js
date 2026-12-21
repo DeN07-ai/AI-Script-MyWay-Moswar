@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI MyWay DeN
 // @namespace    MyWay.Moswar
-// @version      4.4
+// @version      4.5
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -569,7 +569,7 @@
       { id: 'satellite', name: 'Спутники', icon: '<img src="/@/images/loc/satellite/satellite_1.png" style="width:20px;height:20px;vertical-align:middle;filter:scaleX(-1);">', desc: 'Строительство, защита меда, живая витрина', version: '3.1' },
       { id: 'uluchshator', name: 'ИИ', icon: '🧠', desc: 'Помощник: задания и мелочи на любой странице', version: '4.29' },
       { id: 'fulldope', name: 'Фулл Доп', icon: '💉', desc: 'Активация всех допов, питомцев, бонусов и запуски', version: '2.13' },
-      { id: 'tcshop', name: 'Закупка ТЦ', icon: '<span class="tcshop-ico"><img class="tcshop-gun" src="/@/images/obj/fight_item/weapon102.png" alt=""><img class="tcshop-val" src="/@/images/obj/gift49.png" alt=""><img class="tcshop-pers" src="/@/images/pers/man10_eyes.gif" alt=""><img class="tcshop-mix" src="/@/images/obj/drugs4.png" alt=""><img class="tcshop-mask" src="/@/images/obj/gift75.png" alt=""></span>', desc: 'Киоск и подарки: список, сколько купить, Старт закупает план', version: '1.9' },
+      { id: 'tcshop', name: 'Закупка ТЦ', icon: '<span class="tcshop-ico"><svg class="tcshop-cart" viewBox="0 0 52 52" fill="none"><path d="M7.5 14 L11.5 14 L15 30" stroke="#6b4a2b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 19 L42.5 19 L38 34 L16.5 34 Z" fill="rgba(255,250,240,0.18)" stroke="#6b4a2b" stroke-width="2.4" stroke-linejoin="round"/><path d="M17.5 34 L17 38 M36.5 34 L37 38" stroke="#6b4a2b" stroke-width="2.2" stroke-linecap="round"/><circle cx="17" cy="40" r="3.4" fill="#6b4a2b"/><circle cx="37" cy="40" r="3.4" fill="#6b4a2b"/><circle cx="17" cy="40" r="1.2" fill="#fff4d8"/><circle cx="37" cy="40" r="1.2" fill="#fff4d8"/></svg><img class="tcshop-gift g6 g-back" src="/@/images/obj/gifts2026/mall_v2/gift06.png" alt=""><img class="tcshop-gift g1 g-mid" src="/@/images/obj/gift92.png" alt=""><img class="tcshop-gift g2 g-mid" src="/@/images/obj/gift75.png" alt=""><img class="tcshop-gift g3 g-mid" src="/@/images/obj/drugs3.png" alt=""><img class="tcshop-gift g4 g-front" src="/@/images/obj/gift6.png" alt=""><img class="tcshop-gift g5 g-front" src="/@/images/obj/gifts2026/mall_v2/gift12.png" alt=""><svg class="tcshop-cart cart-front" viewBox="0 0 52 52" fill="none"><path d="M13.6 24.5 L40.8 24.5 M15 29 L39.4 29" stroke="rgba(107,74,43,0.18)" stroke-width="1.1" stroke-linecap="round"/><path d="M20 20 L20.7 33.5 M27 20 L27 33.5 M34 20 L33.3 33.5" stroke="rgba(107,74,43,0.14)" stroke-width="1" stroke-linecap="round"/><path d="M12 19 L42.5 19" stroke="#6b4a2b" stroke-width="2.4" stroke-linecap="round"/></svg></span>', desc: 'Киоск и подарки: список, сколько купить, Старт закупает план', version: '1.9' },
       { id: 'fubugs', name: 'Фу-Баги', icon: '<img src="/@/images/obj/bugquest/bag1_4.png" style="width:20px;height:20px;vertical-align:middle;">', desc: 'Автоматически открывает рюкзаки КОМП, забирает награду, нормализует баги', version: '1.0' },
       { id: 'omon', name: 'Субботний ОМОН', icon: '<img src="/@/images/pers/man119.png" style="background: transparent url(/@/images/pers/man119_eyes.gif) no-repeat center bottom; background-size: contain; width: 28px; height: 28px; object-fit: contain;">', desc: 'ОМОН + каски/орехи + fallback-способность на 61-м ходу, стеклянная панель, лог действий', version: '3.1' },
       { id: 'omniscience', name: 'Око Провидения', icon: '👁️', desc: 'Панель абилок при их скрытии в групповом бою', version: '1.4' },
@@ -1433,41 +1433,41 @@
   }
   html[data-mw-theme="dark"] .mw-mod-icon {
     background:
-      radial-gradient(circle at 32% 28%, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.03) 28%, transparent 52%),
-      linear-gradient(155deg, #4a3c2c 0%, #5c4a36 38%, #7a5c3c 72%, #9a7040 100%);
-    border-color: rgba(160,100,40,0.7);
+      radial-gradient(circle at 32% 28%, rgba(255,255,255,0.25) 0%, rgba(255,255,255,0.06) 28%, transparent 52%),
+      linear-gradient(155deg, #2c4258 0%, #3a5a78 38%, #4f7a9e 72%, #6a9cc4 100%);
+    border-color: rgba(130,180,225,0.7);
     box-shadow:
-      inset 0 2px 3px rgba(255,255,255,0.12),
+      inset 0 2px 3px rgba(255,255,255,0.18),
       inset 0 -8px 14px rgba(0,0,0,0.4),
-      0 4px 0 rgba(60,35,15,0.3),
+      0 4px 0 rgba(30,60,90,0.3),
       0 10px 20px rgba(0,0,0,0.4);
   }
   html[data-mw-theme="dark"] .mw-mod-row:hover .mw-mod-icon {
-    border-color: rgba(200,130,50,0.9);
+    border-color: rgba(160,210,250,0.9);
     box-shadow:
-      inset 0 2px 4px rgba(255,255,255,0.15),
+      inset 0 2px 4px rgba(255,255,255,0.2),
       inset 0 -8px 14px rgba(0,0,0,0.35),
-      0 5px 0 rgba(60,35,15,0.35),
+      0 5px 0 rgba(30,60,90,0.35),
       0 14px 26px rgba(0,0,0,0.5);
   }
   html[data-mw-theme="dark"] .mw-mod-row.active .mw-mod-icon {
     background:
-      radial-gradient(circle at 30% 26%, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.05) 30%, transparent 55%),
-      linear-gradient(155deg, #5c4a36 0%, #7a5c3c 36%, #e0a76e 68%, #c2823f 100%);
-    border-color: #c2823f;
+      radial-gradient(circle at 30% 26%, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0.08) 30%, transparent 55%),
+      linear-gradient(155deg, #3a5a78 0%, #4f7a9e 36%, #8ec0e8 68%, #b8dcf8 100%);
+    border-color: #8ec0e8;
     box-shadow:
-      inset 0 2px 4px rgba(255,255,255,0.15),
+      inset 0 2px 4px rgba(255,255,255,0.2),
       inset 0 -8px 14px rgba(0,0,0,0.3),
-      0 0 0 2px rgba(209,148,92,0.3),
-      0 0 16px rgba(209,148,92,0.25),
-      0 4px 0 rgba(60,35,15,0.35),
+      0 0 0 2px rgba(158,203,232,0.3),
+      0 0 16px rgba(158,203,232,0.25),
+      0 4px 0 rgba(30,60,90,0.35),
       0 12px 22px rgba(0,0,0,0.45);
     filter: saturate(1.15) contrast(1.05);
   }
   html[data-mw-theme="dark"] .mw-mod-row.active .mw-mod-icon::before {
-    background: linear-gradient(180deg, #e0a76e, #d1945c);
-    color: #2a1d10;
-    box-shadow: 0 2px 5px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.15);
+    background: linear-gradient(180deg, #e05548, #b8342a);
+    color: #fff7f2;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.2);
   }
 
   /* ---------- Лейблы и чипы ---------- */
@@ -2135,20 +2135,20 @@
       box-shadow: inset 4px 0 0 #d1945c, 0 2px 10px rgba(90, 60, 30, 0.08);
   }
 
-  /* Капельки модулей — сочный глянец Warm Sand */
+  /* Капельки модулей — ледяной зимний глянец */
   .mw-mod-icon {
       width: var(--mw-v-ico, 52px); height: var(--mw-v-ico, 52px); display:flex; align-items:center; justify-content:center;
       font-size: var(--mw-v-ico-font, 26px); flex-shrink:0;
       background:
-          radial-gradient(circle at 32% 28%, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.15) 28%, transparent 52%),
-          linear-gradient(155deg, #fff9ef 0%, #f3d7a8 38%, #e0a86a 72%, #c4843f 100%);
+          radial-gradient(circle at 32% 28%, rgba(255,255,255,0.98) 0%, rgba(255,255,255,0.18) 28%, transparent 52%),
+          linear-gradient(155deg, #f6fbff 0%, #cfe8fa 38%, #9ecbe8 72%, #6fa8d4 100%);
       border-radius:50%;
       box-shadow:
-          inset 0 2px 3px rgba(255,255,255,0.85),
-          inset 0 -8px 14px rgba(120,70,30,0.22),
-          0 4px 0 rgba(140,85,40,0.18),
-          0 10px 20px rgba(90,55,25,0.28);
-      border: 1.5px solid rgba(196,134,69,0.7);
+          inset 0 2px 3px rgba(255,255,255,0.9),
+          inset 0 -8px 14px rgba(40,80,130,0.25),
+          0 4px 0 rgba(70,110,160,0.2),
+          0 10px 20px rgba(30,60,100,0.3);
+      border: 1.5px solid rgba(150,200,240,0.75);
       backdrop-filter: none;
       -webkit-backdrop-filter: none;
       transition: transform 0.28s cubic-bezier(0.175, 0.885, 0.32, 1.275),
@@ -2159,37 +2159,55 @@
 
   .mw-mod-icon::after {
       content:''; position:absolute; top:6px; left:9px; width:15px; height:8px;
-      border-radius:50%; background:rgba(255,255,255,0.92); filter:blur(0.5px); transform:rotate(-38deg);
-      pointer-events:none; z-index: 2;
-      box-shadow: 0 0 6px rgba(255,255,255,0.5);
+      border-radius:50%; background:rgba(255,255,255,0.95); filter:blur(0.5px); transform:rotate(-38deg);
+      pointer-events:none; z-index: 6;
+      box-shadow: 0 0 6px rgba(255,255,255,0.6);
   }
+
+  /* Зимний декор: сугроб + снежинки */
+  .mw-mod-icon .snowdrift {
+      position: absolute; left: -8%; right: -8%; bottom: -14%;
+      height: 42%; border-radius: 50% 50% 0 0;
+      background: linear-gradient(180deg, #ffffff 0%, #eaf5ff 70%, #d8ecfa 100%);
+      box-shadow: inset 0 2px 3px rgba(255,255,255,0.9), 0 -1px 4px rgba(120,170,220,0.35);
+      z-index: 2; pointer-events: none;
+  }
+  .mw-mod-icon .flake {
+      position: absolute; color: #ffffff;
+      font-size: 9px; line-height: 1; pointer-events: none;
+      text-shadow: 0 0 4px rgba(90,150,220,0.9), 0 1px 2px rgba(40,80,140,0.6);
+      z-index: 2;
+  }
+  .mw-mod-icon .flake.f1 { top: 5px; right: 6px; font-size: 12px; }
+  .mw-mod-icon .flake.f2 { top: 17px; right: 4px; font-size: 9px; opacity: 0.9; }
+  .mw-mod-icon .flake.f3 { top: 9px; left: 5px; font-size: 9px; opacity: 0.85; }
 
   .mw-mod-row:hover .mw-mod-icon {
       transform: scale(1.22);
       z-index: 100;
       filter: saturate(1.15) brightness(1.04);
-      border-color: rgba(180,110,45,0.95);
+      border-color: rgba(110,170,220,0.95);
       box-shadow:
-          inset 0 2px 4px rgba(255,255,255,0.9),
-          inset 0 -8px 14px rgba(120,70,30,0.2),
-          0 5px 0 rgba(140,85,40,0.22),
-          0 14px 26px rgba(90,55,25,0.34);
+          inset 0 2px 4px rgba(255,255,255,0.95),
+          inset 0 -8px 14px rgba(40,80,130,0.22),
+          0 5px 0 rgba(70,110,160,0.24),
+          0 14px 26px rgba(30,60,100,0.38);
   }
   #mw-hub:not(.horizontal).mw-v-fill .mw-mod-row:hover .mw-mod-icon {
       transform: scale(1.12);
   }
   .mw-mod-row.active .mw-mod-icon {
       background:
-          radial-gradient(circle at 30% 26%, rgba(255,255,255,0.98) 0%, rgba(255,255,255,0.2) 30%, transparent 55%),
-          linear-gradient(155deg, #fff4d8 0%, #f0c57a 36%, #d1945c 68%, #a86d35 100%);
-      border-color: #a86d35;
+          radial-gradient(circle at 30% 26%, rgba(255,255,255,1) 0%, rgba(255,255,255,0.22) 30%, transparent 55%),
+          linear-gradient(155deg, #ffffff 0%, #d8eefc 36%, #a8d4f0 68%, #74aed8 100%);
+      border-color: #74aed8;
       box-shadow:
-          inset 0 2px 4px rgba(255,255,255,0.9),
-          inset 0 -8px 14px rgba(100,55,20,0.28),
-          0 0 0 2px rgba(209,148,92,0.4),
-          0 0 16px rgba(209,148,92,0.45),
-          0 4px 0 rgba(120,70,30,0.25),
-          0 12px 22px rgba(90,55,25,0.32);
+          inset 0 2px 4px rgba(255,255,255,0.95),
+          inset 0 -8px 14px rgba(40,80,130,0.28),
+          0 0 0 2px rgba(158,203,232,0.45),
+          0 0 16px rgba(158,203,232,0.55),
+          0 4px 0 rgba(60,100,150,0.28),
+          0 12px 22px rgba(30,60,100,0.35);
       animation: none;
       filter: saturate(1.2) contrast(1.05);
       overflow: visible;
@@ -2203,14 +2221,14 @@
       height: 13px;
       padding: 0 4px;
       border-radius: 7px;
-      background: linear-gradient(180deg, #e8b87a, #d1945c);
-      color: #fffaf3;
+      background: linear-gradient(180deg, #e05548, #b8342a);
+      color: #fff7f2;
       font-size: 8px;
       font-weight: 900;
       letter-spacing: 0.02em;
       line-height: 13px;
       text-align: center;
-      box-shadow: 0 2px 5px rgba(90,55,25,0.35), inset 0 1px 0 rgba(255,255,255,0.4);
+      box-shadow: 0 2px 5px rgba(120,30,20,0.4), inset 0 1px 0 rgba(255,255,255,0.35);
       z-index: 8;
       pointer-events: none;
   }
@@ -2238,7 +2256,7 @@
       object-fit: contain;
       pointer-events: none;
       position: relative;
-      z-index: 1;
+      z-index: 3;
       filter:
           drop-shadow(0 2px 2px rgba(60,35,10,0.35))
           drop-shadow(0 0 1px rgba(255,255,255,0.35))
@@ -2255,42 +2273,41 @@
           brightness(1.08);
   }
 
+  /* ===== Иконка «Закупка ТЦ» — тележка с подарками ===== */
   .mw-mod-icon .tcshop-ico {
       position: relative;
-      width: 78%;
-      height: 78%;
-      overflow: hidden;
-      border-radius: 50%;
-      display: block;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
   }
-  .mw-mod-icon .tcshop-ico .tcshop-pers {
+  .mw-mod-icon .tcshop-ico .tcshop-cart {
       position: absolute;
-      left: 50%;
-      top: 50%;
-      width: 20px;
-      height: 26px;
-      transform: translate(-50%, -50%);
+      inset: 0;
+      z-index: 1;
+      overflow: visible;
+  }
+  .mw-mod-icon .tcshop-ico .tcshop-gift {
+      position: absolute;
       object-fit: contain;
-      object-position: center bottom;
-      background: transparent url(/@/images/pers/man10.png) no-repeat center bottom;
-      background-size: contain;
-      filter: none;
-      z-index: 2;
-  }
-  .mw-mod-icon .tcshop-ico .tcshop-gun,
-  .mw-mod-icon .tcshop-ico .tcshop-val,
-  .mw-mod-icon .tcshop-ico .tcshop-mix,
-  .mw-mod-icon .tcshop-ico .tcshop-mask {
-      position: absolute;
-      width: 9px;
-      height: 9px;
-      z-index: 3;
+      max-width: none !important;
+      max-height: none !important;
       filter: drop-shadow(0 1px 1px rgba(0,0,0,0.45));
   }
-  .mw-mod-icon .tcshop-ico .tcshop-gun { left: 5px; top: 5px; }
-  .mw-mod-icon .tcshop-ico .tcshop-val { right: 5px; top: 5px; left: auto; }
-  .mw-mod-icon .tcshop-ico .tcshop-mix { left: 5px; bottom: 5px; top: auto; }
-  .mw-mod-icon .tcshop-ico .tcshop-mask { right: 5px; bottom: 5px; top: auto; left: auto; }
+  /* Слои глубины: торт — задний план, передние подарки — выше */
+  .mw-mod-icon .tcshop-ico .g-back  { z-index: 2; }
+  .mw-mod-icon .tcshop-ico .g-mid   { z-index: 3; }
+  .mw-mod-icon .tcshop-ico .g-front { z-index: 4; }
+  .mw-mod-icon .tcshop-ico .cart-front { z-index: 5; }
+  /* Раскладка подарков в корзине (в % от размера иконки, масштабируется) */
+  .mw-mod-icon .tcshop-ico .g1 { left: 23.1%; top: 26.9%; width: 28.8% !important; height: 28.8% !important; transform: rotate(-12deg); } /* шампанское */
+  .mw-mod-icon .tcshop-ico .g2 { left: 50%;    top: 25%;   width: 30.8% !important; height: 30.8% !important; }                              /* противогаз */
+  .mw-mod-icon .tcshop-ico .g3 { left: 32.7%;  top: 38.5%; width: 26.9% !important; height: 26.9% !important; transform: rotate(10deg); }     /* пяни */
+  .mw-mod-icon .tcshop-ico .g6 { left: 46.2%;  top: 34.6%; width: 28.8% !important; height: 28.8% !important; transform: rotate(-3deg); }     /* торт */
+  .mw-mod-icon .tcshop-ico .g4 { left: 23.1%;  top: 38.5%; width: 26.9% !important; height: 26.9% !important; transform: rotate(-5deg); }     /* заяц */
+  .mw-mod-icon .tcshop-ico .g5 { left: 59.6%;  top: 38.5%; width: 26.9% !important; height: 26.9% !important; transform: rotate(7deg); }      /* огнетушитель */
 
   /* ===== Иконка «Арена» — буба в глянцевой капле, как остальные модули ===== */
   .mw-mod-icon .arena-ico {
@@ -2301,7 +2318,7 @@
       align-items: center;
       justify-content: center;
       pointer-events: none;
-      z-index: 1;
+      z-index: 3;
   }
   .mw-mod-icon .arena-ico img {
       width: 100% !important;
@@ -3330,6 +3347,8 @@
           return '<div class="mw-mod-row' + active + '" draggable="true" data-id="' + m.id +
               '" data-name="' + name + '" data-tooltip="' + tip + '">' +
               '<div class="mw-mod-icon" style="position:relative;">' + (m.icon || '') + demo +
+              '<span class="snowdrift"></span>' +
+              '<span class="flake f1">❄</span><span class="flake f2">❄</span><span class="flake f3">❄</span>' +
               '<div class="mw-close-overlay" title="Отключить">✕</div></div>' +
               '<span class="mw-mod-label">' + (m.name || '') + '</span>' +
               '<span class="mw-mod-chip" title="' + (state[m.id] ? 'Вкл' : 'Выкл') + '"></span>' +
