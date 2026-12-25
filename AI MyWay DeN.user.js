@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI MyWay DeN
 // @namespace    MyWay.Moswar
-// @version      4.6
+// @version      4.7
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -3446,6 +3446,8 @@ const MODULES = [
       font-size: 12px;
   }
   #dg-panel #dg-log {
+      user-select: text !important;
+      -webkit-user-select: text !important;
       max-height: 88px !important;
       padding: 8px 10px !important;
       background: rgba(255,248,235,0.72) !important;
@@ -3463,6 +3465,140 @@ const MODULES = [
   }
   #dg-panel .dg-two > .mw-panel-section {
       margin-bottom: 0;
+  }
+  /* --- Подземка: 3 блока по горизонтали, эталон DM --- */
+  #dg-panel .dg-dungeon-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin: 8px 0 4px;
+  }
+  #dg-panel .dg-dungeon-block {
+      padding: 10px 10px 8px;
+      background: rgba(255,255,255,0.22);
+      border: 1px solid rgba(28,25,23,0.08);
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+  }
+  #dg-panel .dg-dungeon-block.active-block {
+      border-color: rgba(95,203,147,0.5);
+      box-shadow: 0 0 0 2px rgba(95,203,147,0.15);
+  }
+  #dg-panel .dg-dungeon-block.selected-block {
+      border-color: rgba(95,203,147,0.8);
+      box-shadow: 0 0 0 3px rgba(95,203,147,0.3);
+      background: rgba(95,203,147,0.12);
+      animation: selected-pulse 1.5s ease-in-out infinite;
+  }
+  @keyframes selected-pulse {
+      0%, 100% { box-shadow: 0 0 0 3px rgba(95,203,147,0.3); }
+      50% { box-shadow: 0 0 0 5px rgba(95,203,147,0.5); }
+  }
+  #dg-panel #dg-start.active {
+      animation: dg-start-pulse 1.2s ease-in-out infinite;
+  }
+  #dg-panel #dg-pause.active {
+      animation: dg-pause-pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes dg-start-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(95,203,147,0.7); background-color: rgba(95,203,147,0.25); }
+      50% { box-shadow: 0 0 0 8px rgba(95,203,147,0); background-color: rgba(95,203,147,0.5); }
+  }
+  @keyframes dg-pause-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255,200,80,0.7); background-color: rgba(255,200,80,0.25); }
+      50% { box-shadow: 0 0 0 8px rgba(255,200,80,0); background-color: rgba(255,200,80,0.5); }
+  }
+  #dg-panel .dg-col-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 6px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #1a1410;
+  }
+  #dg-panel .dg-col-head img {
+      width: 44px;
+      height: 44px;
+      object-fit: contain;
+      flex: 0 0 auto;
+  }
+  #dg-panel .dg-col-head .dg-head-enabled {
+      margin-left: auto;
+      font-size: 10px;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex: 0 0 auto;
+  }
+  #dg-panel .dg-top-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+  }
+  #dg-panel .dg-top-row .field.dg-runs {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin: 0;
+      font-size: 11px;
+  }
+  #dg-panel .dg-top-row .field.dg-runs input[type="number"] {
+      width: 52px;
+  }
+  #dg-panel .dg-ico-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 5px 4px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      font-size: 10px;
+      font-weight: 700;
+      color: #1a1410;
+      transition: all 0.2s;
+      min-width: 0;
+      width: 56px;
+  }
+  #dg-panel .dg-ico-btn.selected {
+      background: rgba(95,203,147,0.18);
+      border: 1px solid rgba(95,203,147,0.5);
+  }
+  #dg-panel .dg-ico-btn img {
+      width: 44px;
+      height: 44px;
+      object-fit: contain;
+      flex: 0 0 auto;
+  }
+  #dg-panel .dg-ico-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 4px;
+  }
+  #dg-panel .dg-invite-list {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 5px;
+      font-size: 11px;
+  }
+  #dg-panel .dg-invite-list img {
+      width: 20px;
+      height: 20px;
+      object-fit: contain;
+      flex: 0 0 auto;
+  }
+  #dg-panel .dg-invite-list input[type="text"] {
+      flex: 1;
+      min-width: 0;
   }
   .dg-ticket-head {
       display: flex;
@@ -5672,10 +5808,24 @@ const MODULES = [
               return;
           }
 
-          btn = getFightButton();
+           btn = getFightButton();
           if (!btn) {
               setTimeout(fightAI, 250);
               return;
+          }
+
+          // Если нет абилки Рык — ищем кнопку "Атаковать любого"
+          const rykEl = document.querySelector("#useabl--310");
+          if (!rykEl) {
+              const attackAny = [...document.querySelectorAll("div.c, button, a.f, span.f")].find(el =>
+                  /Атаковать\s*любого|случайного|Атаковать/i.test(el.textContent || "")
+              );
+              if (attackAny) {
+                  attackAny.click();
+                  await humanPause(320, 650);
+                  setTimeout(fightAI, 200);
+                  return;
+              }
           }
 
           btn.click();
@@ -7644,7 +7794,7 @@ const MODULES = [
 
       /* ========================= УПРАВЛЕНИЕ БОТОМ ========================= */
 
-      function startBot() {
+  function startBot() {
           botEnabled = true;
           botPaused = false;
           doubleRunStage = 0;
@@ -9304,8 +9454,8 @@ const MODULES = [
                     return btn;
                 }
             }
-            return null;
-        }
+    return null;
+  }
 
       /* ========================= P1: ТАЙМЕР НЕФТЕПРОВОДА И COOLDOWN ========================= */
 
@@ -10904,10 +11054,6 @@ const MODULES = [
     boosts: {
       enabled: true,
       selectedCodes: [
-        'move_cd_remover',
-        'no_fights_as_passed_rooms',
-        'weak_npc',
-        'dmg_to_boss'
       ],
       disableMedkitPack: true,
       confirmMode: 0,
@@ -10952,6 +11098,13 @@ const MODULES = [
       autoGroup: true,   // групповой билет на суточный таймер
     },
 
+    // Праздничная подземка «Злой Волк» (соло, код 3)
+    holiday: {
+      enabled: false,   // режим праздничной подземки
+      runs: 1,          // сколько спусков подряд
+      payWithMed: false, // спуск за мед (Dungeon.resetCooldown(3,0)), иначе ждать бесплатный таймер
+    },
+
 
     route: {
       minMoveGapMs: 2000,
@@ -10977,6 +11130,69 @@ const MODULES = [
     invited: {},
     lastInviteAt: 0,
     navigatedToDungeon: false,
+
+    // holiday (Злой Волк)
+    holiday: false,
+    holidayWins: null, // { wins, total }
+    wolfDefeated: false,
+    bossBattleConfirmed: false, // игра действительно перешла в бой с Волком (не просто клик по изображению)
+    bossClickAttempted: false,  // скрипт tried to interact с Волком — не доказательство начала боя
+    bossClickLastAt: 0,         // время последней попытки клика по Волку
+    holidayRewardTaken: false,
+    // Праздничная Подземка: строгий алгоритм завершения (победа над Волком ≠ конец)
+    holidaySackDetected: false,
+    holidaySackOpened: false,
+    holidaySackUntied: false,
+    holidayRewardConfirmed: false,
+    holidayUntiedAt: 0,
+    holidayRewardCheckAt: 0,
+    holidayOpenAttempts: 0,
+    holidayOpenLastAt: 0,
+    holidayExitInitiated: false,
+    holidayWolfGoneTicks: 0,
+    // Праздничная награда: разделение «действие инициировано» и «награда подтверждена игрой»
+    holidayUntieAttempted: false,    // вызван Dungeon.useObject(15,0) — НЕ доказательство награды
+    holidayUntieAttempts: 0,         // число попыток развязки (максимум 2: первая + одна контролируемая повторная)
+    holidayUntieLastAt: 0,           // время последней попытки развязки
+    holidayRetryUsed: false,         // контролируемая повторная попытка уже использована
+    holidayRetryOpenPending: false,  // повторная попытка: блок мешка открыт, ждём кнопку «Развязать мешок»
+    holidayPendingReloadUsed: false, // однократная перезагрузка watchdog при длительном отсутствии ответа
+    holidayExitVerified: false,      // персонаж фактически покинул Подземку (маркер завершённого цикла)
+    holidayRuns: 0,
+    holidayCycleId: 1,
+    holidayStage: 'idle',
+    holidayState: 'ROOM15_BOSS_CHECK',
+    holidayStartedAt: 0,
+    holidayExitRequestedAt: 0,
+    holidayExitVerifiedAt: 0,
+    holidayRewardConfirmedAt: 0,
+    holidayRewardUnconfirmed: false,
+    holidayRewardFailureReason: '',
+    holidayUntieAnchor: null,
+    holidayBlocked: false,
+    holidayBlockedReason: '',
+    persistVersion: 0,
+    persistLoadOk: true,
+    persistLoadReason: '',
+    lastPersistAt: 0,
+    persistError: '',
+    exitInitiated: 0,                // время инициации выхода (кулдаун повторных кликов)
+    lastReloadAt: 0,
+    pageLoadUntil: 0,
+    // Перехваченные алерты игры (для диагностики получения награды)
+    lastAlertText: '',
+    lastAlertAt: 0,
+
+    // per-dungeon runtime state (enabled / paused / runsDone / wantRuns)
+    dungeonState: {
+      solo:   { enabled: false, paused: false, runsDone: 0, wantRuns: null },
+      group:  { enabled: false, paused: false, runsDone: 0, wantRuns: null },
+      holiday:{ enabled: false, paused: false, runsDone: 0, wantRuns: null },
+      selected: 'solo'
+    },
+
+    // pending navigation (prevents spam re-navigation when page hasn't updated yet)
+    pendingMove: { target: 0, startedAt: 0 },
 
     // inside
     lastInsidePollAt: 0,
@@ -11005,6 +11221,7 @@ const MODULES = [
 
     logs: [],
     handledObjects: {},
+    objectStateReset: false,
     activatedExits: {},
     bossRooms: {},
     // FIXED: отслеживание победы над боссом "Человек Америка" в room-10
@@ -11064,11 +11281,1294 @@ const MODULES = [
     localStorage.setItem(key, JSON.stringify(obj));
   }
 
+  // BEGIN HOLIDAY PERSISTENCE TEST SEAM
+  const HOLIDAY_PERSIST_VERSION = 3;
+
+  // Явные состояния конечного автомата祝дничной Подземки (Волк → мешок → награда → выход → новый цикл).
+  // Переходы строго последовательные, пропуск этапов запрещён.
+  const HOLIDAY_STATE = {
+    ROOM15_BOSS_CHECK: 'ROOM15_BOSS_CHECK',
+    WOLF_BATTLE_REQUIRED: 'WOLF_BATTLE_REQUIRED',
+    WOLF_BATTLE_ACTIVE: 'WOLF_BATTLE_ACTIVE',
+    WOLF_DEFEATED: 'WOLF_DEFEATED',
+    ROOM15_RECHECK: 'ROOM15_RECHECK',
+    SACK_DETECTED: 'SACK_DETECTED',
+    SACK_OPENED: 'SACK_OPENED',
+    SACK_UNTIE_REQUESTED: 'SACK_UNTIE_REQUESTED',
+    REWARD_CONFIRMED: 'REWARD_CONFIRMED',
+    SACK_EMPTY_CONFIRMED: 'SACK_EMPTY_CONFIRMED',
+    REWARD_ALERT_CLOSED: 'REWARD_ALERT_CLOSED',
+    EXIT_REQUESTED: 'EXIT_REQUESTED',
+    EXIT_CONFIRMATION: 'EXIT_CONFIRMATION',
+    EXIT_CONFIRMED: 'EXIT_CONFIRMED',
+    OUTSIDE_DUNGEON: 'OUTSIDE_DUNGEON',
+    NEXT_CYCLE: 'NEXT_CYCLE',
+  };
+
+  function holidayStateName(st) {
+    for (const k of Object.keys(HOLIDAY_STATE)) {
+      if (HOLIDAY_STATE[k] === st) return k;
+    }
+    return String(st || '—');
+  }
+
+  function holidayClone(x) {
+    return JSON.parse(JSON.stringify(x));
+  }
+
+  function holidayIsPlainObject(x) {
+    return !!x && typeof x === 'object' && !Array.isArray(x);
+  }
+
+  function holidayNumber(value, fallback) {
+    return Number.isFinite(Number(value)) ? Number(value) : fallback;
+  }
+
+  function holidayFlagSnapshot(RT) {
+    return {
+      wolfDefeated: RT.wolfDefeated === true,
+      bossBattleConfirmed: RT.bossBattleConfirmed === true,
+      bossClickAttempted: RT.bossClickAttempted === true,
+      sackDetected: RT.holidaySackDetected === true,
+      sackOpened: RT.holidaySackOpened === true,
+      sackUntied: RT.holidaySackUntied === true,
+      untieAttempted: RT.holidayUntieAttempted === true,
+      retryUsed: RT.holidayRetryUsed === true,
+      rewardConfirmed: RT.holidayRewardConfirmed === true,
+      rewardTaken: RT.holidayRewardTaken === true,
+      rewardUnconfirmed: RT.holidayRewardUnconfirmed === true,
+      blocked: RT.holidayBlocked === true,
+      blockedReason: RT.holidayBlockedReason || '',
+      stage: RT.holidayStage || deriveHolidayStage(RT),
+      cycleId: RT.holidayCycleId || 1,
+      attempts: RT.holidayUntieAttempts || 0
+    };
+  }
+
+  function deriveHolidayStage(RT) {
+    if (RT.holidayBlocked === true) return 'blocked';
+    if (RT.holidayRewardUnconfirmed === true) return 'blocked';
+    if (RT.holidayExitVerified === true && RT.holidayStage === 'exited') return 'exited';
+    if (RT.holidayExitInitiated === true) return 'exiting';
+    if (RT.holidayRewardConfirmed === true) return 'reward_confirmed';
+    if (RT.holidayUntieAttempted === true) return 'reward_pending';
+    if (RT.holidaySackOpened === true || RT.holidaySackDetected === true) return 'sack';
+    if (RT.wolfDefeated === true) return 'wolf';
+    return 'idle';
+  }
+
+  function syncHolidayStage(RT) {
+    const stage = deriveHolidayStage(RT);
+    if (RT.holidayStage !== stage) RT.holidayStage = stage;
+    return RT.holidayStage;
+  }
+
+  function sanitizeHolidayRT(saved, fallback) {
+    const fb = holidayIsPlainObject(fallback) ? fallback : {};
+    if (!holidayIsPlainObject(saved)) {
+      return { rt: holidayClone(fb), ok: false, reason: 'saved-not-object', warns: [] };
+    }
+    const rt = holidayClone(fb);
+    for (const key of Object.keys(saved)) rt[key] = holidayClone(saved[key]);
+
+    const boolFields = [
+      'holiday', 'wolfDefeated', 'bossBattleConfirmed', 'bossClickAttempted', 'holidayRewardTaken', 'holidaySackDetected', 'holidaySackOpened',
+      'holidaySackUntied', 'holidayRewardConfirmed', 'holidayExitInitiated', 'holidayUntieAttempted',
+      'holidayRetryUsed', 'holidayRetryOpenPending', 'holidayPendingReloadUsed', 'holidayExitVerified',
+      'holidayRewardUnconfirmed', 'holidayBlocked',
+      'objectStateReset'
+    ];
+    const numFields = [
+      'holidayUntiedAt', 'holidayRewardCheckAt', 'holidayOpenAttempts', 'holidayOpenLastAt',
+      'holidayWolfGoneTicks', 'holidayExitVerifiedAt', 'holidayRewardConfirmedAt', 'holidayStartedAt',
+      'holidayExitRequestedAt', 'lastPersistAt', 'holidayCycleId', 'holidayRuns', 'holidayUntieAttempts', 'bossClickLastAt'
+    ];
+
+    const warns = [];
+    let corrupt = false;
+    for (const key of boolFields) {
+      if (typeof rt[key] !== 'boolean') {
+        rt[key] = false;
+        corrupt = true;
+        warns.push('bool:' + key);
+      }
+    }
+    for (const key of numFields) {
+      if (!Number.isFinite(rt[key])) {
+        rt[key] = 0;
+        corrupt = true;
+        warns.push('num:' + key);
+      }
+    }
+    if (!Number.isFinite(rt.holidayCycleId) || rt.holidayCycleId < 1) {
+      rt.holidayCycleId = 1;
+      corrupt = true;
+      warns.push('cycle-id');
+    }
+    if (!Number.isFinite(rt.holidayRuns) || rt.holidayRuns < 0) {
+      rt.holidayRuns = 0;
+      corrupt = true;
+      warns.push('holiday-runs');
+    }
+    if (rt.holidayUntieAnchor !== null && rt.holidayUntieAnchor !== undefined && !holidayIsPlainObject(rt.holidayUntieAnchor)) {
+      rt.holidayUntieAnchor = null;
+      warns.push('untie-anchor-invalid');
+    }
+
+    if (rt.holidayRewardConfirmed === true) {
+      if (rt.holidaySackUntied !== true || rt.holidayRewardTaken !== true) {
+        rt.holidaySackUntied = true;
+        rt.holidayRewardTaken = true;
+        warns.push('reward-consistency');
+      }
+      if (rt.holidaySackDetected !== true) {
+        rt.holidaySackDetected = true;
+        warns.push('sack-detected-repair');
+      }
+      if (rt.holidaySackOpened !== true) {
+        rt.holidaySackOpened = true;
+        warns.push('sack-opened-repair');
+      }
+      if (rt.holidayUntieAttempted !== true) {
+        rt.holidayUntieAttempted = true;
+        warns.push('untie-repair');
+      }
+    }
+    if (rt.holidayUntieAttempts > 1 && rt.holidayRetryUsed !== true) {
+      rt.holidayRetryUsed = true;
+      warns.push('retry-budget');
+    }
+    if (rt.holidayExitInitiated === true && rt.holidayRewardConfirmed !== true) {
+      rt.holidayExitInitiated = false;
+      rt.holidayBlockedReason = 'exit-without-reward';
+      corrupt = true;
+      warns.push('stale-exit');
+    }
+    if (rt.holidayRewardUnconfirmed === true && rt.holidayRewardConfirmed === true) {
+      rt.holidayRewardUnconfirmed = false;
+      rt.holidayRewardFailureReason = '';
+      warns.push('unconfirmed-cleared');
+    }
+
+    const version = saved.persistVersion;
+    let ok = true;
+    let reason = '';
+    if (version === undefined || version === null || version === 0) {
+      const hasProgress = rt.holiday === true || rt.wolfDefeated === true || rt.holidaySackDetected === true ||
+        rt.holidaySackUntied === true || rt.holidayRewardConfirmed === true || rt.holidayUntieAttempted === true;
+      rt.persistVersion = HOLIDAY_PERSIST_VERSION;
+      if (hasProgress) warns.push('migrated-legacy');
+    } else if (version > HOLIDAY_PERSIST_VERSION) {
+      ok = false;
+      reason = 'version-newer';
+      rt.holidayBlocked = true;
+      rt.holidayBlockedReason = 'version-newer';
+    } else {
+      rt.persistVersion = HOLIDAY_PERSIST_VERSION;
+      if (corrupt) {
+        ok = false;
+        reason = 'corrupt-legacy';
+        rt.holidayBlocked = true;
+        rt.holidayBlockedReason = 'corrupt-legacy';
+      }
+    }
+    if (corrupt && ok) {
+      ok = false;
+      reason = 'corrupt-fields';
+      rt.holidayBlocked = true;
+      rt.holidayBlockedReason = 'corrupt-fields';
+    }
+    if (rt.holidayBlocked === true) ok = false;
+
+    syncHolidayStage(rt);
+    return { rt, ok, reason, warns };
+  }
+
+  function parsePersistedRT(raw, fallback) {
+    if (raw === null || raw === undefined || raw === '') {
+      return { rt: holidayClone(fallback), ok: true, reason: 'empty-storage', warns: [] };
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (e) {
+      return { rt: holidayClone(fallback), ok: false, reason: 'json-parse-error', warns: [String(e && e.message || e)] };
+    }
+    const sanitized = sanitizeHolidayRT(parsed, fallback);
+    return { rt: sanitized.rt, ok: sanitized.ok, reason: sanitized.reason, warns: sanitized.warns };
+  }
+
+  function persistHolidayRT(RT, deps, reason) {
+    const now = (deps && typeof deps.now === 'function') ? deps.now : Date.now;
+    const save = (deps && typeof deps.save === 'function') ? deps.save : null;
+    const log = (deps && typeof deps.log === 'function') ? deps.log : () => {};
+    if (!RT) return false;
+    RT.persistVersion = HOLIDAY_PERSIST_VERSION;
+    RT.lastPersistAt = now();
+    syncHolidayStage(RT);
+    const flags = holidayFlagSnapshot(RT);
+    if (!save) {
+      log('[DG][HOLIDAY][PERSIST] SAVE ' + reason + ' no-save-dep ' + JSON.stringify(flags));
+      return false;
+    }
+    try {
+      save(deps.LS ? deps.LS.rt : 'MYWAY_DG_V132:RT', RT);
+      log('[DG][HOLIDAY][PERSIST] SAVE ' + reason + ' ' + JSON.stringify(flags));
+      return true;
+    } catch (e) {
+      RT.persistError = String(e && e.message || e);
+      log('[DG][HOLIDAY][PERSIST] SAVE_FAILED ' + reason + ' ' + RT.persistError + ' ' + JSON.stringify(flags));
+      return false;
+    }
+  }
+
+  function confirmHolidayReward(RT, deps, evidence) {
+    const now = (deps && typeof deps.now === 'function') ? deps.now : Date.now;
+    const log = (deps && typeof deps.log === 'function') ? deps.log : () => {};
+    if (!RT) return false;
+    if (RT.holidayRewardConfirmed === true) return true;
+    if (RT.holidayBlocked === true) {
+      RT.holidayRewardFailureReason = RT.holidayBlockedReason || 'persistence-blocked';
+      persistHolidayRT(RT, deps, 'REWARD_BLOCKED');
+      log('[DG][HOLIDAY][PERSIST] REWARD_NOT_CONFIRMED blocked=' + RT.holidayBlockedReason);
+      return false;
+    }
+    const ev = evidence && typeof evidence === 'object' ? evidence : { valid: false, reason: 'missing-evidence' };
+    const ageMs = Number.isFinite(ev.ageMs) ? ev.ageMs : (RT.holidayUntieLastAt ? now() - RT.holidayUntieLastAt : Infinity);
+    const valid = ev.valid === true &&
+      RT.holidayUntieAttempted === true &&
+      RT.holidaySackDetected === true &&
+      ageMs >= 0 && ageMs <= 20000 &&
+      RT.holidayUntieAttempts >= 1;
+    if (valid !== true) {
+      RT.holidayRewardUnconfirmed = true;
+      RT.holidayRewardFailureReason = ev.reason || 'invalid-evidence';
+      persistHolidayRT(RT, deps, 'REWARD_NOT_CONFIRMED');
+      log('[DG][HOLIDAY][PERSIST] REWARD_NOT_CONFIRMED reason=' + RT.holidayRewardFailureReason + ' ageMs=' + ageMs);
+      return false;
+    }
+    RT.holidayRewardConfirmed = true;
+    RT.holidayRewardTaken = true;
+    RT.holidaySackUntied = true;
+    RT.holidayRewardUnconfirmed = false;
+    RT.holidayRewardFailureReason = '';
+    RT.holidayRewardConfirmedAt = now();
+    persistHolidayRT(RT, deps, 'REWARD_CONFIRMED');
+    log('[DG][HOLIDAY][PERSIST] REWARD_CONFIRMED reason=' + (ev.reason || 'alert') + ' ageMs=' + ageMs);
+    return true;
+  }
+
+  function checkHolidayExit(RT) {
+    const reasons = [];
+    if (RT.holidayBlocked === true) reasons.push('persistence-blocked:' + (RT.holidayBlockedReason || 'unknown'));
+    if (RT.wolfDefeated !== true) reasons.push('wolf-not-defeated');
+    if (RT.holidaySackDetected !== true) reasons.push('sack-not-detected');
+    if (RT.holidaySackOpened !== true) reasons.push('sack-not-opened');
+    if (RT.holidayUntieAttempted !== true && RT.holidaySackUntied !== true) reasons.push('untie-not-attempted');
+    if (RT.holidayRewardUnconfirmed === true) reasons.push('reward-unconfirmed');
+    if (RT.holidayRewardConfirmed !== true) reasons.push('reward-not-confirmed');
+    if (RT.holidayRewardTaken !== true) reasons.push('reward-not-taken');
+    if (RT.holidaySackUntied !== true) reasons.push('sack-not-untied');
+    if (RT.holidayExitInitiated === true && RT.holidayRewardConfirmed !== true) reasons.push('exit-without-reward');
+    return { allowed: reasons.length === 0, reasons };
+  }
+
+  function canRetryHoliday(RT) {
+    if (RT.holidayBlocked === true) return false;
+    if (RT.holidayRewardConfirmed === true) return false;
+    if (RT.holidayRewardUnconfirmed === true) return false;
+    if (RT.holidayUntieAttempted !== true) return false;
+    if (RT.holidayRetryUsed === true) return false;
+    if ((RT.holidayUntieAttempts || 0) >= 2) return false;
+    return true;
+  }
+
+  function finalizeHolidayCycle(RT, deps, isInside) {
+    const log = (deps && typeof deps.log === 'function') ? deps.log : () => {};
+    const now = (deps && typeof deps.now === 'function') ? deps.now : Date.now;
+    if (RT.holidayExitInitiated !== true) return { finalized: false, reason: 'not-initiated' };
+    if (isInside) return { finalized: false, reason: 'still-inside' };
+    if (RT.holidayRewardConfirmed !== true || RT.holidayRewardUnconfirmed === true) {
+      RT.holidayBlocked = true;
+      RT.holidayBlockedReason = 'exit-without-reward';
+      persistHolidayRT(RT, deps, 'EXIT_BLOCKED');
+      log('[DG][HOLIDAY][PERSIST] EXIT_BLOCKED reason=reward-not-confirmed');
+      return { finalized: false, reason: 'reward-not-confirmed' };
+    }
+    RT.holidayExitInitiated = false;
+    RT.holidayExitVerified = true;
+    RT.exitInitiated = 0;
+    RT.holidayExitVerifiedAt = now();
+    RT.holidayRuns = (RT.holidayRuns || 0) + 1;
+    RT.wolfDefeated = false;
+    RT.bossBattleConfirmed = false;
+    RT.bossClickAttempted = false;
+    RT.bossClickLastAt = 0;
+    RT.holidayRewardTaken = false;
+    RT.holidaySackDetected = false;
+    RT.holidaySackOpened = false;
+    RT.holidaySackUntied = false;
+    RT.holidayRewardConfirmed = false;
+    RT.holidayUntiedAt = 0;
+    RT.holidayRewardCheckAt = 0;
+    RT.holidayOpenAttempts = 0;
+    RT.holidayOpenLastAt = 0;
+    RT.holidayUntieAttempted = false;
+    RT.holidayUntieAttempts = 0;
+    RT.holidayUntieLastAt = 0;
+    RT.holidayRetryUsed = false;
+    RT.holidayRetryOpenPending = false;
+    RT.holidayPendingReloadUsed = false;
+    RT.holidayWolfGoneTicks = 0;
+    RT.holidayRewardUnconfirmed = false;
+    RT.holidayRewardFailureReason = '';
+    RT.holidayUntieAnchor = null;
+    RT.handledObjects = {};
+    RT.bossRooms = {};
+    RT.activatedExits = {};
+    RT.lastRoomId = null;
+    RT.objectFlow = { active: false, key: '', room: null, stage: 0, code: '', btnText: '', startedAt: 0 };
+    RT.holidayStage = 'exited';
+    persistHolidayRT(RT, deps, 'EXIT_VERIFIED');
+    log('[DG][HOLIDAY][PERSIST] EXIT_VERIFIED runs=' + RT.holidayRuns + ' cycleId=' + RT.holidayCycleId);
+    return { finalized: true, reason: 'exit-verified' };
+  }
+
+  function resumeRT(RT, deps, status, reason) {
+    if (!RT) return false;
+    RT.status = status || RT.status || 'RUN';
+    RT.persistVersion = HOLIDAY_PERSIST_VERSION;
+    return persistHolidayRT(RT, deps, reason || 'RESUME');
+  }
+
+  function prepareHolidayCycleStart(RT, deps) {
+    const now = (deps && typeof deps.now === 'function') ? deps.now : Date.now;
+    const log = (deps && typeof deps.log === 'function') ? deps.log : () => {};
+    if (RT.holidayBlocked === true) {
+      RT.holidayBlockedReason = RT.holidayBlockedReason || 'persistence-blocked';
+      persistHolidayRT(RT, deps, 'CYCLE_START_BLOCKED');
+      log('[DG][HOLIDAY][PERSIST] CYCLE_START_BLOCKED reason=' + RT.holidayBlockedReason);
+      return { started: false, reason: RT.holidayBlockedReason };
+    }
+    const exited = RT.holidayStage === 'exited' || (RT.holidayExitVerified === true &&
+      RT.wolfDefeated !== true && RT.holidaySackDetected !== true &&
+      RT.holidaySackOpened !== true && RT.holidaySackUntied !== true &&
+      RT.holidayRewardConfirmed !== true && RT.holidayUntieAttempted !== true);
+    if (exited) {
+      RT.holidayCycleId = (RT.holidayCycleId || 1) + 1;
+      RT.holidayStartedAt = now();
+      RT.holidayExitVerified = false;
+      RT.holidayExitVerifiedAt = 0;
+      RT.holidayExitInitiated = false;
+      RT.holidayRewardUnconfirmed = false;
+      RT.holidayRewardFailureReason = '';
+      RT.holidayUntieAnchor = null;
+      RT.wolfDefeated = false;
+      RT.bossBattleConfirmed = false;
+      RT.bossClickAttempted = false;
+      RT.bossClickLastAt = 0;
+      RT.holidayRewardTaken = false;
+      RT.holidaySackDetected = false;
+      RT.holidaySackOpened = false;
+      RT.holidaySackUntied = false;
+      RT.holidayRewardConfirmed = false;
+      RT.holidayUntiedAt = 0;
+      RT.holidayRewardCheckAt = 0;
+      RT.holidayOpenAttempts = 0;
+      RT.holidayOpenLastAt = 0;
+      RT.holidayUntieAttempted = false;
+      RT.holidayUntieAttempts = 0;
+      RT.holidayUntieLastAt = 0;
+      RT.holidayRetryUsed = false;
+      RT.holidayRetryOpenPending = false;
+      RT.holidayPendingReloadUsed = false;
+      RT.holidayWolfGoneTicks = 0;
+      RT.holidayBlocked = false;
+      RT.holidayBlockedReason = '';
+      RT.bossRooms = {};
+      syncHolidayStage(RT);
+      persistHolidayRT(RT, deps, 'NEW_CYCLE');
+      log('[DG][HOLIDAY][PERSIST] NEW_CYCLE cycleId=' + RT.holidayCycleId);
+      return { started: true, reason: 'new-cycle' };
+    }
+    if (!RT.holidayStartedAt) RT.holidayStartedAt = now();
+    syncHolidayStage(RT);
+    persistHolidayRT(RT, deps, 'RESUME_CYCLE');
+    log('[DG][HOLIDAY][PERSIST] RESUME_CYCLE cycleId=' + RT.holidayCycleId + ' stage=' + RT.holidayStage);
+    return { started: true, reason: 'resume' };
+  }
+  function isHolidaySackPending(RT, roomNum, holidayMode) {
+    if (!RT || roomNum !== 15) return false;
+    if (RT.wolfDefeated !== true) return false;
+    if (RT.holidayRewardConfirmed === true) return false;
+    if (holidayMode !== true) return false;
+    return RT.holidayUntieAttempted === true || RT.holidaySackUntied === true;
+  }
+
+  function isHolidaySackRewardContext(RT, roomNum) {
+    if (!RT || roomNum !== 15) return false;
+    if (RT.wolfDefeated !== true) return false;
+    if (RT.holidayRewardConfirmed === true) return false;
+    if (!(RT.holiday || RT.holidayRewardTaken || RT.holidaySackDetected || RT.holidaySackOpened ||
+      RT.holidaySackUntied || RT.holidayUntieAttempted)) return false;
+    return true;
+  }
+
+  // Holiday State Reconciliation (LATE_START_RECOVERY)
+  // Сверяет сохранённое состояние с фактическим состоянием игры.
+  // Вызывается при зацикливании в ожидании награды (untieAttempted=true,
+  // но wolfDefeated=false) — типично для запуска скрипта уже внутри Подземки.
+  // Возвращает { reconciled, reason, action, blocked }.
+  function reconcileHolidayState(RT, roomNum) {
+    if (!RT || roomNum !== 15) return { reconciled: false, reason: 'not-room-15' };
+    if (RT.holidayRewardConfirmed === true) return { reconciled: false, reason: 'already-confirmed' };
+    if (RT.holidayUntieAttempted !== true && RT.holidaySackUntied !== true) return { reconciled: false, reason: 'no-attempt' };
+
+    const sack = holidaySackEl();
+
+    // Случай 1: Мешок ещё есть в DOM с доступной кнопкой развязки.
+    // Состояние "ожидание награды" было установлено, но на самом деле мешок не был использован.
+    if (sack) {
+      const untieBtn = holidayUntieBtn(sack);
+      if (untieBtn && isVisible(untieBtn)) {
+        // Свежая попытка: игрок/скрипт только что нажал «Развязать мешок» и мешок
+        // ещё виден в DOM — это не доказательство, что награда не получена. Не сбрасываем
+        // попытку и не перезапускаем объектный цикл (иначе возникает петля повторных кликов).
+        const untieAge = now() - (RT.holidayUntieLastAt || 0);
+        const freshUntie = RT.holidayUntieAttempted === true && untieAge >= 0 && untieAge < 15000;
+        if (freshUntie) {
+          RT.holidaySackDetected = true;
+          syncHolidayStage(RT);
+          persistHolidayRT(RT, holidayDeps(), 'RECONCILED_FRESH_UNTIE_WAITING');
+          return { reconciled: true, reason: 'fresh-untie-waiting', action: 'wait-untie' };
+        }
+        // Старый или потерянный attempt (lastAt=0 / старше 60c), повтор ещё не использован:
+        // сбрасываем и даём обычному объектному циклу одна обработка мешка.
+        const orphaned = (RT.holidayUntieLastAt === 0 || untieAge > 60000) && RT.holidayRetryUsed !== true;
+        if (orphaned) {
+          RT.holidayUntieAttempted = false;
+          RT.holidayUntieAttempts = 0;
+          RT.holidayUntieLastAt = 0;
+          RT.holidayUntiedAt = 0;
+          RT.holidayRewardCheckAt = 0;
+          RT.holidaySackUntied = false;
+          RT.holidayRewardUnconfirmed = false;
+          RT.holidayRewardFailureReason = '';
+          syncHolidayStage(RT);
+          persistHolidayRT(RT, holidayDeps(), 'RECONCILED_SACK_STILL_AVAILABLE');
+          return { reconciled: true, reason: 'sack-still-available', action: 'process-sack' };
+        }
+        // 15–60c после попытки: ждём ответ игры, не сбрасываем и не кликаем повторно.
+        RT.holidaySackDetected = true;
+        syncHolidayStage(RT);
+        persistHolidayRT(RT, holidayDeps(), 'RECONCILED_SACK_STILL_AVAILABLE_WAITING');
+        return { reconciled: true, reason: 'sack-still-available-waiting', action: 'wait-untie' };
+      }
+      // Мешок есть, но кнопка ещё не готова — ждём раскрытия блока
+      RT.holidaySackDetected = true;
+      syncHolidayStage(RT);
+      persistHolidayRT(RT, holidayDeps(), 'RECONCILED_SACK_DETECTED');
+      return { reconciled: true, reason: 'sack-detected-waiting', action: 'wait-open' };
+    }
+
+    // Случай 2: Мешок исчез из DOM. Проверяем алерт о награде.
+    RT.holidaySackDetected = true;
+    RT.holidaySackOpened = true;
+    syncHolidayStage(RT);
+    persistHolidayRT(RT, holidayDeps(), 'RECONCILED_SACK_GONE');
+
+    const rewardEv = holidayRewardEvidence();
+    if (rewardEv && /чемодан\s*пуст|все\s+правильно/i.test(rewardEv.text || '')) {
+      // Достоверный признак получения награды из игры.
+      // Подтверждаем только через confirmHolidayReward с валидацией evidence,
+      // чтобы не подменятьживое состояние stale-пersistence.
+      const ev = buildHolidayEvidence(rewardEv.text, { element: rewardEv.element });
+      if (RT.holidayUntieAttempted === true && RT.holidaySackDetected === true) {
+        const ok = confirmHolidayReward(RT, holidayDeps(), ev);
+        if (ok) {
+          return { reconciled: true, reason: 'reward-confirmed-from-alert', action: 'exit' };
+        }
+        // Evidence не прошла валидацию — не подтверждаем награду, продолжаем ожидание.
+        return { reconciled: false, reason: 'reward-evidence-invalid', action: 'wait' };
+      }
+      return { reconciled: false, reason: 'reward-no-untie-or-sack', action: 'wait' };
+    }
+
+    // Случай 3: Мешок исчез, алерта нет. Проверяем Волка через DOM.
+    const bossObj = qa('.room-object').find(o => {
+      const img = q('img', o) || q('.anim-obj-wrapper img', o);
+      const c = String((img && (img.dataset?.code || img.getAttribute?.('data-code'))) || '').toLowerCase();
+      return c.startsWith('boss');
+    });
+    // Бой активен только на странице боя или с видимой кнопкой хода.
+    // Текст "в boj" на кнопке объекта босса в комнате 15 — это кнопка запуска боя,
+    // а не признак того, что бой уже идёт.
+    const onFightPage = P.fight();
+    const fightBtn = q('button[onclick*="groupFightMakeStep"], input[name*="attack"]');
+    const fightActive = onFightPage || (fightBtn && isVisible(fightBtn));
+    const bodyTxt = lower(document.body?.textContent || '');
+    const victoryTxt = bodyTxt.includes('победа') || bodyTxt.includes('победил') ||
+      bodyTxt.includes('убит') || bodyTxt.includes('побежден') || bodyTxt.includes('уничтожен');
+    const wolfMention = bodyTxt.includes('волк');
+
+    if (!bossObj && !fightActive) {
+      // Нет объекта босса и нет боя. Нужны доказательства победы.
+      // Победа подтверждается только если бой был начат в ТЕКУЩЕМ цикле (cycleId совпадает).
+      // Иначе stale DOM текста предыдущего цикла не может быть доказательством.
+      const bossStartedThisCycle = !!(RT.bossRooms && RT.bossRooms[15] &&
+        RT.bossRooms[15].bossStarted === true &&
+        RT.bossRooms[15].cycleId === RT.holidayCycleId);
+      // Победа по DOM допустима только если бой был реально подтверждён в этом цикле
+      // (не просто попытка клика по изображению Волка).
+      if (victoryTxt && wolfMention && bossStartedThisCycle && RT.bossBattleConfirmed === true) {
+        RT.wolfDefeated = true;
+        syncHolidayStage(RT);
+        persistHolidayRT(RT, holidayDeps(), 'RECONCILED_WOLF_DEFEATED_FROM_DOM');
+        return { reconciled: true, reason: 'wolf-defeated-from-dom-victory', action: 'detect-wolf' };
+      }
+      // Состояние не может быть достоверно определено — не помечаем победу ложно.
+      return { reconciled: false, reason: 'wolf-state-unknown', action: 'wait' };
+    }
+
+    // Случай 4: Не удалось определить состояние — ограничиваем время ожидания.
+    const pendAge = now() - (RT.holidayUntieLastAt || RT.holidayUntiedAt || 0);
+    if (pendAge > 60000) {
+      RT.holidayBlocked = true;
+      RT.holidayBlockedReason = 'unresolvable-state';
+      RT.holidayRewardUnconfirmed = true;
+      RT.holidayRewardFailureReason = 'unresolvable-state';
+      persistHolidayRT(RT, holidayDeps(), 'RECONCILED_BLOCKED');
+      return { reconciled: false, reason: 'blocked-unresolvable', blocked: true };
+    }
+
+    return { reconciled: false, reason: 'waiting' };
+  }
+
+  // ---------- Конечный автомат Праздничной Подземки (Волк) ----------
+
+  // Определяет состояние Волка по фактическому DOM, а не по сохранённому флагу.
+  // Возвращает: 'alive' | 'fighting' | 'defeated' | 'unknown'
+  function holidayBossStateFromDOM(RT, roomNum) {
+    if (roomNum !== 15) return 'unknown';
+    try {
+      const bossObj = qa('.room-object').find(o => {
+        const img = q('img', o) || q('.anim-obj-wrapper img', o);
+        const c = String((img && (img.dataset?.code || img.getAttribute?.('data-code'))) || '').toLowerCase();
+        return c.startsWith('boss');
+      });
+      // Бой действительно активен только на странице боя (/fight/, /alley/fight/)
+      // или с видимой кнопкой хода в бою. Текст "в бой" на кнопке объекта босса
+      // в комнате 15 — это кнопка ЗАПУСКА боя, а не признак того, что бой уже идёт.
+      const onFightPage = P.fight();
+      const fightBtn = q('button[onclick*="groupFightMakeStep"], input[name*="attack"]');
+      const fightActive = onFightPage || (fightBtn && isVisible(fightBtn));
+      const bodyTxt = lower(document.body?.textContent || '');
+      const victoryTxt = bodyTxt.includes('победа') || bodyTxt.includes('победил') ||
+        bodyTxt.includes('убит') || bodyTxt.includes('побежден') || bodyTxt.includes('уничтожен');
+      const wolfMention = bodyTxt.includes('волк');
+
+      if (fightActive) return 'fighting';
+      if (bossObj && !fightActive) return 'alive';
+      if (!bossObj && !fightActive) {
+        // Нет объекта босса и нет боя. Нужны доказательства победы.
+        // Даже если текст страницы не содержит "волк"/"победа", считаем побеждённым,
+        // если у нас есть внутреннее доказательство (бой был подтверждён или волк отмечен побеждённым).
+        if (RT && (RT.wolfDefeated === true || RT.bossBattleConfirmed === true ||
+            (RT.bossRooms && RT.bossRooms[15] && RT.bossRooms[15].bossStarted) ||
+            RT.untieAttempted === true || RT.rewardUnconfirmed === true ||
+            RT.sackDetected === true || RT.sackOpened === true ||
+            RT.sackUntied === true)) return 'defeated';
+        if (victoryTxt && wolfMention) return 'defeated';
+        // Также считаем побеждённым, если на странице есть мешок с подарками.
+        const sackEl = q('.room-object, div, span').find ? null : null;
+        try {
+          const anySack = Array.from(document.querySelectorAll('*')).some(el => {
+            const t = (el.textContent || '').toLowerCase();
+            return t.includes('мешок') || t.includes('подар');
+          });
+          if (anySack) return 'defeated';
+        } catch (e) {}
+        return 'unknown'; // состояние не может быть достоверно определено
+      }
+      return 'unknown';
+    } catch (e) {
+      return 'unknown';
+    }
+  }
+
+  // Устанавливает состояние автомата с логом и синхронизацией stage.
+  function holidaySetState(RT, newState, reason) {
+    if (!RT) return;
+    const prev = RT.holidayState;
+    if (prev === newState) return;
+    RT.holidayState = newState;
+    syncHolidayStage(RT);
+    log('праздничная: состояние ' + holidayStateName(prev) + ' → ' + holidayStateName(newState) + ' (' + (reason || '') + ')');
+    persistHolidayRT(RT, holidayDeps(), 'STATE_' + newState);
+    diagPersist('STATE_TRANSITION', { from: prev, to: newState, reason: reason || '', flags: holidayFlagSnapshot(RT) });
+  }
+
+  // Двигает автомат на следующий этаж в зависимости от текущего состояния и фактов.
+  // Возвращает объект { state, action, reason } где action ∈ {none, wait, fight, sack, exit, nextCycle, blocked}.
+  function holidayAdvanceState(RT, roomNum, holidayMode) {
+    if (!RT || !holidayMode) return { state: RT.holidayState, action: 'none', reason: 'not-holiday' };
+    const cur = RT.holidayState || HOLIDAY_STATE.ROOM15_BOSS_CHECK;
+
+    // Если состояние выхода/награды, но Волк не побеждён (новый цикл) — сбрасываем к проверке Волка.
+    if ((cur === HOLIDAY_STATE.EXIT_REQUESTED || cur === HOLIDAY_STATE.REWARD_ALERT_CLOSED ||
+         cur === HOLIDAY_STATE.REWARD_CONFIRMED || cur === HOLIDAY_STATE.SACK_UNTIE_REQUESTED ||
+         cur === HOLIDAY_STATE.SACK_OPENED || cur === HOLIDAY_STATE.SACK_DETECTED ||
+         cur === HOLIDAY_STATE.WOLF_DEFEATED || cur === HOLIDAY_STATE.ROOM15_RECHECK ||
+         cur === HOLIDAY_STATE.WOLF_BATTLE_ACTIVE) &&
+        RT.wolfDefeated !== true && RT.bossBattleConfirmed !== true) {
+      holidaySetState(RT, HOLIDAY_STATE.ROOM15_BOSS_CHECK, 'сброс состояния для нового цикла');
+      RT.holidaySackDetected = false;
+      RT.holidaySackOpened = false;
+      RT.holidaySackUntied = false;
+      RT.holidayUntieAttempted = false;
+      RT.holidayUntieAttempts = 0;
+      RT.holidayRewardConfirmed = false;
+      RT.holidayRewardTaken = false;
+      RT.holidayRewardUnconfirmed = false;
+      persistHolidayRT(RT, holidayDeps(), 'STATE_RESET_NEW_CYCLE');
+      return { state: HOLIDAY_STATE.ROOM15_BOSS_CHECK, action: 'wait', reason: 'сброс состояния для нового цикла' };
+    }
+
+    // Вне комнаты 15 — автомат не продвигается (кроме выхода/следующего цикла).
+    if (cur !== HOLIDAY_STATE.OUTSIDE_DUNGEON && cur !== HOLIDAY_STATE.NEXT_CYCLE && roomNum !== 15) {
+      return { state: cur, action: 'wait', reason: 'not-room-15' };
+    }
+
+    switch (cur) {
+      case HOLIDAY_STATE.ROOM15_BOSS_CHECK: {
+        // Сверяем сохранённый флаг с фактическим состоянием игры.
+        const domState = holidayBossStateFromDOM(RT, roomNum);
+
+        // Признак того, что бой с Волком был начат в ТЕКУЩЕМ цикле.
+        // bossStarted только означает, что мы нажали на изображение Волка — не доказательство начала боя.
+        const bossStartedThisCycle = !!(RT.bossRooms && RT.bossRooms[15] &&
+          RT.bossRooms[15].bossStarted === true &&
+          RT.bossRooms[15].cycleId === RT.holidayCycleId);
+        // bossBattleConfirmed означает, что игра действительно перешла в бой (страница боя / кнопка хода видима).
+        const bossBattleConfirmedThisCycle = RT.bossBattleConfirmed === true &&
+          bossStartedThisCycle;
+
+        // Реконciliaция: сохранённый флаг contradicts DOM.
+        if (RT.wolfDefeated === true && domState === 'alive') {
+          if (bossBattleConfirmedThisCycle) {
+            // Бой был подтверждён в этом цикле — флаг победы может быть валиден, DOM может быть неактуален.
+            holidaySetState(RT, HOLIDAY_STATE.WOLF_DEFEATED, 'победа подтверждена боем этого цикла');
+            return { state: HOLIDAY_STATE.WOLF_DEFEATED, action: 'none', reason: 'Волк побеждён (бой этого цикла)' };
+          }
+          // Флаг устарел (предыдущий заход) или бой не подтверждён — сбрасываем.
+          RT.wolfDefeated = false;
+          syncHolidayStage(RT);
+          persistHolidayRT(RT, holidayDeps(), 'WOLF_RESET_STALE_FLAG');
+          log('праздничная: сброшен устаревший флаг wolfDefeated — DOM покажет живого Волка');
+          diagPersist('WOLF_RESET_STALE_FLAG', { flags: holidayFlagSnapshot(RT) });
+        }
+
+        if (domState === 'fighting') {
+          // DOM действительно показывает активный бой — подтверждаем запуск боя.
+          RT.bossBattleConfirmed = true;
+          RT.bossRooms = RT.bossRooms || {};
+          RT.bossRooms[15] = RT.bossRooms[15] || { bossStarted: true, boxTaken: false, cycleId: RT.holidayCycleId };
+          RT.bossRooms[15].bossStarted = true;
+          RT.bossRooms[15].cycleId = RT.holidayCycleId;
+          holidaySetState(RT, HOLIDAY_STATE.WOLF_BATTLE_ACTIVE, 'бой активен по DOM');
+          return { state: HOLIDAY_STATE.WOLF_BATTLE_ACTIVE, action: 'wait', reason: 'бой с Волком уже идёт' };
+        }
+        if (domState === 'defeated') {
+          if (RT.wolfDefeated !== true && bossBattleConfirmedThisCycle) {
+            markWolfDefeated('dom-recheck');
+          }
+          holidaySetState(RT, HOLIDAY_STATE.WOLF_DEFEATED, 'Волк побеждён по DOM');
+          return { state: HOLIDAY_STATE.WOLF_DEFEATED, action: 'none', reason: 'Волк уже побеждён' };
+        }
+        if (domState === 'alive') {
+          // Волк жив — переходим в бой только если бой реально подтверждён, а не просто был клик по изображению.
+          if (bossBattleConfirmedThisCycle) {
+            holidaySetState(RT, HOLIDAY_STATE.WOLF_BATTLE_ACTIVE, 'бой подтверждён в этом цикле');
+            return { state: HOLIDAY_STATE.WOLF_BATTLE_ACTIVE, action: 'wait', reason: 'бой уже begun этом цикле' };
+          }
+          holidaySetState(RT, HOLIDAY_STATE.WOLF_BATTLE_REQUIRED, 'Волк жив, нужен бой');
+          return { state: HOLIDAY_STATE.WOLF_BATTLE_REQUIRED, action: 'fight', reason: 'Волк жив, iniciруем бой' };
+        }
+        // unknown — состояние не может быть достоверно определено.
+        // Не переходим в бесконечное ожидание без доказательств боя.
+        if (RT.wolfDefeated === true && bossBattleConfirmedThisCycle) {
+          holidaySetState(RT, HOLIDAY_STATE.WOLF_DEFEATED, 'победа подтверждена боем этого цикла (DOM不明)');
+          return { state: HOLIDAY_STATE.WOLF_DEFEATED, action: 'none', reason: 'Волк побеждён (бой этого цикла, DOM不明)' };
+        }
+        holidaySetState(RT, HOLIDAY_STATE.ROOM15_BOSS_CHECK, 'состояние Волка неопределено, ждём уточнения');
+        return { state: HOLIDAY_STATE.ROOM15_BOSS_CHECK, action: 'wait', reason: 'состояние Волка не определено — нет доказательств активного боя' };
+      }
+
+      case HOLIDAY_STATE.WOLF_BATTLE_REQUIRED: {
+        // Волк определён как живой. Инициация боя разделена на три этапа:
+        // bossClickAttempted — скрипт нажал на изображение Волка (не доказательство боя),
+        // bossBattleConfirmed — игра действительно перешла в бой (страница боя / кнопка хода),
+        // wolfDefeated — игра подтвердила победу над Волком.
+        const onFightPage = P.fight();
+        const fightBtn = q('button[onclick*="groupFightMakeStep"], input[name*="attack"]');
+        const fightActive = onFightPage || (fightBtn && isVisible(fightBtn));
+
+        // Если игра уже в состоянии боя — подтверждаем запуск и переходим в WOLF_BATTLE_ACTIVE.
+        if (fightActive && RT.bossBattleConfirmed !== true) {
+          RT.bossBattleConfirmed = true;
+          RT.bossRooms = RT.bossRooms || {};
+          RT.bossRooms[15] = RT.bossRooms[15] || { bossStarted: true, boxTaken: false, cycleId: RT.holidayCycleId };
+          RT.bossRooms[15].bossStarted = true;
+          RT.bossRooms[15].cycleId = RT.holidayCycleId;
+          syncHolidayStage(RT);
+          persistHolidayRT(RT, holidayDeps(), 'BOSS_BATTLE_CONFIRMED');
+          log('праздничная: бой с Волком подтверждён игровым интерфейсом боя');
+          holidaySetState(RT, HOLIDAY_STATE.WOLF_BATTLE_ACTIVE, 'бой подтверждён игровым интерфейсом');
+          return { state: HOLIDAY_STATE.WOLF_BATTLE_ACTIVE, action: 'wait', reason: 'бой с Волком активен' };
+        }
+
+  // Если клик по изображению уже сделан, но бой не подтверждён —
+  // ищем кнопку «За Мосвар!» (Dungeon.useObject(15, 1)) и нажимаем.
+  if (RT.bossClickAttempted === true && RT.bossBattleConfirmed !== true) {
+    // Если Волк уже побеждён (исчез или HP 0) — не ждём кнопку, переходим к мешку.
+    const ds = holidayBossStateFromDOM(RT, roomNum);
+    if (ds === 'defeated') {
+      RT.bossBattleConfirmed = true;
+      RT.bossRooms = RT.bossRooms || {};
+      RT.bossRooms[15] = RT.bossRooms[15] || { bossStarted: true, boxTaken: false, cycleId: RT.holidayCycleId };
+      RT.bossRooms[15].bossStarted = true;
+      RT.bossRooms[15].cycleId = RT.holidayCycleId;
+      if (RT.wolfDefeated !== true) markWolfDefeated('boss-gone-after-click');
+      holidaySetState(RT, HOLIDAY_STATE.WOLF_DEFEATED, 'Волк побеждён, переходим к мешку');
+      return { state: HOLIDAY_STATE.WOLF_DEFEATED, action: 'none', reason: 'Волк побеждён, переходим к мешку' };
+    }
+    const candidates = qa('span, .button, .f, button, a, .info-hidden span, .info-hidden .button, .info-hidden .f, .info-hidden button, .info-hidden a').filter(isVisible);
+    // Приоритет: элемент с onclick (внутренний div.f), а не обёртка span.button
+    const bossStartBtn = candidates.find(el => {
+      const oc = String(el.getAttribute?.('onclick') || '');
+      return oc.includes('Dungeon.useObject(15, 1)') || oc.includes('useObject(15, 1)') || oc.includes('Dungeon.useObject(15');
+    }) || candidates.find(el => {
+      const t = lower(el.textContent || '');
+      return t.includes('за мосвар') || t.includes('мосвар');
+    });
+    if (bossStartBtn && isVisible(bossStartBtn)) {
+      // Если нашли обёртку без onclick — ищем внутренний элемент с onclick
+      const innerWithOnclick = bossStartBtn.getAttribute?.('onclick') ? bossStartBtn : qa('*', bossStartBtn).find(el => isVisible(el) && el.getAttribute?.('onclick'));
+      const target = innerWithOnclick || bossStartBtn;
+      target.click();
+      markAction();
+      RT.bossClickLastAt = now();
+      log('праздничная: нажата кнопка «За Мосвар!» (onclick=' + (target.getAttribute?.('onclick') || 'none') + ') — запуск боя с Волком');
+      return { state: HOLIDAY_STATE.WOLF_BATTLE_REQUIRED, action: 'wait', reason: 'нажата «За Мосвар!», ждём перехода в бой' };
+    }
+    // Кнопка ещё не появилась — ждём
+    const pendAge = now() - (RT.bossClickLastAt || 0);
+    if (pendAge > 15000 && RT.holidayRetryUsed !== true) {
+      RT.holidayRetryUsed = true;
+      RT.bossClickAttempted = false;
+      RT.bossBattleConfirmed = false;
+      RT.bossClickLastAt = 0;
+      syncHolidayStage(RT);
+      persistHolidayRT(RT, holidayDeps(), 'BOSS_RETRY');
+      log('праздничная: повторная попытка запуска боя с Волком');
+      return { state: HOLIDAY_STATE.WOLF_BATTLE_REQUIRED, action: 'fight', reason: 'повторный запуск боя' };
+    }
+    holidaySetState(RT, HOLIDAY_STATE.WOLF_BATTLE_REQUIRED, 'ждём кнопку «За Мосвар!»');
+    return { state: HOLIDAY_STATE.WOLF_BATTLE_REQUIRED, action: 'wait', reason: 'ожидание кнопки «За Мосвар!»' };
+  }
+
+        // Первый контакт: находим объект Волка и кликаем по нему — это ПЫТКА, не доказательство начала боя.
+        // Ищем по data-code (boss*) ИЛИ по тексту «волк» в объекте.
+        const bossObj = qa('.room-object').find(o => {
+          const img = q('img', o) || q('.anim-obj-wrapper img', o);
+          const c = String((img && (img.dataset?.code || img.getAttribute?.('data-code'))) || '').toLowerCase();
+          if (c.startsWith('boss')) return true;
+          const t = lower(o.textContent || '');
+          return t.includes('волк');
+        });
+        if (bossObj) {
+          const img = q('img', bossObj) || q('.anim-obj-wrapper img', bossObj);
+          if (img && isVisible(img)) {
+            RT.bossClickAttempted = true;
+            RT.bossBattleConfirmed = false;
+            RT.bossClickLastAt = now();
+            RT.bossRooms = RT.bossRooms || {};
+            RT.bossRooms[15] = RT.bossRooms[15] || { bossStarted: true, boxTaken: false, cycleId: RT.holidayCycleId };
+            RT.bossRooms[15].bossStarted = true;
+            RT.bossRooms[15].cycleId = RT.holidayCycleId;
+            syncHolidayStage(RT);
+            persistHolidayRT(RT, holidayDeps(), 'BOSS_CLICK_ATTEMPTED');
+            img.click();
+            markAction();
+            RT.objectLockUntil = now() + 4200;
+            save(LS.rt, RT);
+            log('праздничная: клик по изображению Волка, ждём панель с «За Мосвар!»');
+            return { state: HOLIDAY_STATE.WOLF_BATTLE_REQUIRED, action: 'wait', reason: 'клик по Волку выполнен, ждём кнопку «За Мосвар!»' };
+          }
+          // Если img не видим — пробуем клик по самому объекту
+          if (bossObj && isVisible(bossObj)) {
+            RT.bossClickAttempted = true;
+            RT.bossBattleConfirmed = false;
+            RT.bossClickLastAt = now();
+            RT.bossRooms = RT.bossRooms || {};
+            RT.bossRooms[15] = RT.bossRooms[15] || { bossStarted: true, boxTaken: false, cycleId: RT.holidayCycleId };
+            RT.bossRooms[15].bossStarted = true;
+            RT.bossRooms[15].cycleId = RT.holidayCycleId;
+            syncHolidayStage(RT);
+            persistHolidayRT(RT, holidayDeps(), 'BOSS_CLICK_ATTEMPTED');
+            bossObj.click();
+            markAction();
+            RT.objectLockUntil = now() + 4200;
+            save(LS.rt, RT);
+            log('праздничная: клик по объекту Волка (img не видим), ждём панель с «За Мосвар!»');
+            return { state: HOLIDAY_STATE.WOLF_BATTLE_REQUIRED, action: 'wait', reason: 'клик по Волку выполнен, ждём кнопку «За Мосвар!»' };
+          }
+        }
+        // Если объект Волка не найден — он уже побеждён (исчез из комнаты).
+        // Переходим к мешку, а не ждём несуществующего босса.
+        const domState = holidayBossStateFromDOM(RT, roomNum);
+        if (domState === 'defeated') {
+          // Волк исчез из комнаты, победа подтверждена DOM — считаем бой подтверждённым.
+          RT.bossBattleConfirmed = true;
+          RT.bossRooms = RT.bossRooms || {};
+          RT.bossRooms[15] = RT.bossRooms[15] || { bossStarted: true, boxTaken: false, cycleId: RT.holidayCycleId };
+          RT.bossRooms[15].bossStarted = true;
+          RT.bossRooms[15].cycleId = RT.holidayCycleId;
+          if (RT.wolfDefeated !== true) markWolfDefeated('boss-gone');
+          holidaySetState(RT, HOLIDAY_STATE.WOLF_DEFEATED, 'Волк побеждён, переходим к мешку');
+          return { state: HOLIDAY_STATE.WOLF_DEFEATED, action: 'none', reason: 'Волк побеждён, переходим к мешку' };
+        }
+        if (RT.wolfDefeated === true) {
+          holidaySetState(RT, HOLIDAY_STATE.ROOM15_RECHECK, 'Волк побеждён, переходим к мешку');
+          return { state: HOLIDAY_STATE.ROOM15_RECHECK, action: 'none', reason: 'Волк побеждён, переходим к мешку' };
+        }
+        holidaySetState(RT, HOLIDAY_STATE.WOLF_BATTLE_REQUIRED, 'объект Волка не найден, ждём');
+        return { state: HOLIDAY_STATE.WOLF_BATTLE_REQUIRED, action: 'wait', reason: 'объект Волка не найден в DOM' };
+      }
+
+      case HOLIDAY_STATE.WOLF_BATTLE_ACTIVE: {
+        // Бой идёт — ждём завершения. Если бой не был_confirmрован (старое сохранение),
+        // не ждём несуществующий бой — возвращаемся к проверке.
+        if (RT.bossBattleConfirmed !== true) {
+          holidaySetState(RT, HOLIDAY_STATE.ROOM15_BOSS_CHECK, 'бой не подтверждён, возвращаемся к проверке');
+          return { state: HOLIDAY_STATE.ROOM15_BOSS_CHECK, action: 'wait', reason: 'бой с Волком не подтверждён' };
+        }
+        const domState = holidayBossStateFromDOM(RT, roomNum);
+        if (domState === 'defeated') {
+          if (RT.wolfDefeated !== true) markWolfDefeated('fight-end');
+          holidaySetState(RT, HOLIDAY_STATE.WOLF_DEFEATED, 'победа над Волком подтверждена');
+          return { state: HOLIDAY_STATE.WOLF_DEFEATED, action: 'none', reason: 'Волк побеждён' };
+        }
+        return { state: HOLIDAY_STATE.WOLF_BATTLE_ACTIVE, action: 'wait', reason: 'бой с Волком продолжается' };
+      }
+
+      case HOLIDAY_STATE.WOLF_DEFEATED: {
+        // Победа подтверждена — повторно проверяем, что персонаж в комнате 15.
+        if (!RT.wolfDefeated) {
+          const domState = holidayBossStateFromDOM(RT, roomNum);
+          if (domState !== 'defeated') {
+            holidaySetState(RT, HOLIDAY_STATE.ROOM15_BOSS_CHECK, 'флаг победы не подтверждён DOM, возвращаемся к проверке');
+            return { state: HOLIDAY_STATE.ROOM15_BOSS_CHECK, action: 'wait', reason: 'победа не подтверждена DOM' };
+          }
+        }
+        holidaySetState(RT, HOLIDAY_STATE.ROOM15_RECHECK, 'Волк побеждён, перепроверяем комнату 15');
+        return { state: HOLIDAY_STATE.ROOM15_RECHECK, action: 'none', reason: 'перепроверка комнаты 15' };
+      }
+
+      case HOLIDAY_STATE.ROOM15_RECHECK: {
+        // Персонаж вернулся в подземку, находится в комнате 15, состояние босса соответствует победе.
+        if (RT.wolfDefeated === true) {
+          holidaySetState(RT, HOLIDAY_STATE.SACK_DETECTED, 'комната 15 подтверждена, переходим к мешку');
+          return { state: HOLIDAY_STATE.SACK_DETECTED, action: 'sack', reason: 'комната 15 подтверждена, ищем мешок' };
+        }
+        return { state: HOLIDAY_STATE.ROOM15_RECHECK, action: 'wait', reason: 'ожидаем подтверждения победы для перехода к мешку' };
+      }
+
+      case HOLIDAY_STATE.SACK_DETECTED: {
+        const sack = holidaySackEl();
+        if (!sack) {
+          holidaySetState(RT, HOLIDAY_STATE.SACK_DETECTED, 'мешок ещё не виден в DOM, ждём');
+          return { state: HOLIDAY_STATE.SACK_DETECTED, action: 'wait', reason: 'мешок не найден в DOM' };
+        }
+        if (!RT.holidaySackDetected) {
+          RT.holidaySackDetected = true;
+          syncHolidayStage(RT);
+          persistHolidayRT(RT, holidayDeps(), 'SACK_DETECTED');
+          log('праздничная: обнаружен мешок подарков в room-15');
+        }
+        const infoOpen = qa('.info-hidden', sack).find(el => isVisible(el));
+        if (!infoOpen) {
+          const img = q('img', sack) || q('.anim-obj-wrapper img', sack);
+          if (img && isVisible(img)) {
+            holidaySetState(RT, HOLIDAY_STATE.SACK_OPENED, 'открываем панель мешка');
+            img.click();
+            RT.holidaySackOpened = true;
+            RT.holidayOpenLastAt = now();
+            RT.holidayOpenAttempts = (RT.holidayOpenAttempts || 0) + 1;
+            RT.objectLockUntil = now() + 1200;
+            save(LS.rt, RT);
+            log('праздничная: открыт мешок подарков (клик по изображению)');
+            return { state: HOLIDAY_STATE.SACK_OPENED, action: 'sack', reason: 'открыта панель мешка' };
+          }
+          holidaySetState(RT, HOLIDAY_STATE.SACK_DETECTED, 'ждём открытия панели мешка');
+          return { state: HOLIDAY_STATE.SACK_DETECTED, action: 'wait', reason: 'панель мешка ещё не открыта' };
+        }
+        holidaySetState(RT, HOLIDAY_STATE.SACK_OPENED, 'панель мешка открыта');
+        return { state: HOLIDAY_STATE.SACK_OPENED, action: 'sack', reason: 'панель мешка открыта, ищем кнопку развязки' };
+      }
+
+       case HOLIDAY_STATE.SACK_OPENED: {
+         const sack = holidaySackEl();
+         if (!sack) {
+           holidaySetState(RT, HOLIDAY_STATE.SACK_DETECTED, 'мешок исчез, возвращаемся к обнаружению');
+           return { state: HOLIDAY_STATE.SACK_DETECTED, action: 'wait', reason: 'мешок исчез из DOM' };
+         }
+         // Кнопка «Развязать мешок» может быть внутри .info-hidden (после slideToggle)
+         // или в глобальном alert. Ищем её напрямую, не требуя видимости панели.
+         const untie = holidayUntieBtn(sack);
+         if (untie) {
+           holidaySetState(RT, HOLIDAY_STATE.SACK_UNTIE_REQUESTED, 'нажимаем «Развязать мешок»');
+           RT.holidayUntieAttempted = true;
+           RT.holidayUntieAttempts = (RT.holidayUntieAttempts || 0) + 1;
+           RT.holidayUntieLastAt = now();
+           RT.holidayUntiedAt = now();
+           RT.holidayRewardCheckAt = now();
+           RT.holidayUntieAnchor = {
+             room: 15,
+             objectId: sack.id || null,
+             imageId: (q('img#room-15-55111', sack) || q('img', sack))?.id || null,
+             btnText: (untie.textContent || '').trim().slice(0, 80),
+             clickedAt: RT.holidayUntieLastAt,
+           };
+           syncHolidayStage(RT);
+           persistHolidayRT(RT, holidayDeps(), 'UNTIE_CLICKED');
+           untie.click();
+           markAction();
+           RT.objectFlow = { active: false, key: '', room: null, stage: 0, code: '', btnText: '', startedAt: 0 };
+           persistHolidayRT(RT, holidayDeps(), 'UNTIE_CLICKED_RESET_FLOW');
+           log('праздничная: нажат «Развязать мешок», ждём ответ игры');
+           return { state: HOLIDAY_STATE.SACK_UNTIE_REQUESTED, action: 'sack', reason: 'нажата кнопка «Развязать мешок»' };
+         }
+         // Кнопка ещё не появилась (анимация slideToggle) — ждём
+         holidaySetState(RT, HOLIDAY_STATE.SACK_OPENED, 'кнопка развязки ещё не готова, ждём');
+         return { state: HOLIDAY_STATE.SACK_OPENED, action: 'wait', reason: 'кнопка «Развязать мешок» ещё не видна' };
+       }
+
+      case HOLIDAY_STATE.SACK_UNTIE_REQUESTED: {
+        // Если награда уже подтверждена — переходим к выходу, не ждём.
+        if (RT.holidayRewardConfirmed === true) {
+          holidaySetState(RT, HOLIDAY_STATE.REWARD_CONFIRMED, 'награда уже подтверждена');
+          return { state: HOLIDAY_STATE.REWARD_CONFIRMED, action: 'none', reason: 'награда получена из мешка' };
+        }
+        // Ждём ответ игры: alert с наградой или «Чемодан пуст».
+        const rewardEv = holidayRewardEvidence();
+        if (rewardEv) {
+          if (rewardEv.valid) {
+            holidaySetState(RT, HOLIDAY_STATE.REWARD_CONFIRMED, 'награда получена');
+            markRewardConfirmed('alert-after-untie', rewardEv);
+            return { state: HOLIDAY_STATE.REWARD_CONFIRMED, action: 'none', reason: 'награда получена из мешка' };
+          }
+          // Невалидный ответ — не подтверждаем, ждём или блокируем
+          RT.holidayRewardUnconfirmed = true;
+          RT.holidayRewardFailureReason = rewardEv.reason;
+          persistHolidayRT(RT, holidayDeps(), 'REWARD_NOT_CONFIRMED');
+          diagPersist('REWARD_NOT_CONFIRMED', { reason: rewardEv.reason, flags: holidayFlagSnapshot(RT) });
+          return { state: HOLIDAY_STATE.SACK_UNTIE_REQUESTED, action: 'wait', reason: 'ответ игры не валиден: ' + rewardEv.reason };
+        }
+        const sinceAttempt = now() - (RT.holidayUntieLastAt || 0);
+        if (sinceAttempt > 12000 && canRetryHoliday(RT)) {
+          // Одна контролируемая повторная попытка
+          RT.holidayRetryUsed = true;
+          syncHolidayStage(RT);
+          persistHolidayRT(RT, holidayDeps(), 'RETRY_USED');
+          log('праздничная: ответ игры не получен за ' + sinceAttempt + 'ms — одна контролируемая повторная попытка');
+          const sack = holidaySackEl();
+          if (!sack) {
+            RT.holidayRewardUnconfirmed = true;
+            RT.holidayRewardFailureReason = 'sack-disappeared';
+            persistHolidayRT(RT, holidayDeps(), 'REWARD_NOT_CONFIRMED');
+            return { state: HOLIDAY_STATE.SACK_UNTIE_REQUESTED, action: 'blocked', reason: 'мешок исчез без подтверждения' };
+          }
+          const infoOpen = qa('.info-hidden', sack).find(el => isVisible(el));
+          if (!infoOpen) {
+            const img = q('img', sack) || q('.anim-obj-wrapper img', sack);
+            if (img && isVisible(img)) {
+              img.click();
+              RT.holidayRetryOpenPending = true;
+              RT.holidayOpenLastAt = now();
+              RT.objectLockUntil = now() + 1500;
+              persistHolidayRT(RT, holidayDeps(), 'RETRY_OPEN');
+              markAction();
+              return { state: HOLIDAY_STATE.SACK_UNTIE_REQUESTED, action: 'wait', reason: 'повтор: открываем блок мешка' };
+            }
+            RT.holidayRewardUnconfirmed = true;
+            RT.holidayRewardFailureReason = 'retry-no-image';
+            persistHolidayRT(RT, holidayDeps(), 'REWARD_NOT_CONFIRMED');
+            return { state: HOLIDAY_STATE.SACK_UNTIE_REQUESTED, action: 'blocked', reason: 'нет изображения мешка для повторной попытки' };
+          }
+          const untie = holidayUntieBtn(sack);
+          if (untie) {
+            RT.holidayUntieAttempts = (RT.holidayUntieAttempts || 0) + 1;
+            RT.holidayUntieLastAt = now();
+            RT.holidayUntieAnchor = {
+              room: 15,
+              objectId: sack.id || null,
+              imageId: (q('img#room-15-55111', sack) || q('img', sack))?.id || null,
+              btnText: (untie.textContent || '').trim().slice(0, 80),
+              clickedAt: RT.holidayUntieLastAt,
+            };
+            syncHolidayStage(RT);
+            persistHolidayRT(RT, holidayDeps(), 'RETRY_UNTIE');
+            untie.click();
+            markAction();
+            RT.objectFlow = { active: false, key: '', room: null, stage: 0, code: '', btnText: '', startedAt: 0 };
+            persistHolidayRT(RT, holidayDeps(), 'RETRY_UNTIE_CLICKED');
+            log('праздничная: повторная попытка «Развязать мешок»');
+            return { state: HOLIDAY_STATE.SACK_UNTIE_REQUESTED, action: 'wait', reason: 'повторная попытка развязки' };
+          }
+          RT.holidayRewardUnconfirmed = true;
+          RT.holidayRewardFailureReason = 'retry-no-button';
+          persistHolidayRT(RT, holidayDeps(), 'REWARD_NOT_CONFIRMED');
+          return { state: HOLIDAY_STATE.SACK_UNTIE_REQUESTED, action: 'blocked', reason: 'кнопка развязки не найдена при повторной попытке' };
+        }
+        if (RT.holidayRetryUsed && sinceAttempt > 20000) {
+          // Не блокируем — повторно кликаем по мешку и «Развязать», ждём алерт «Чемодан пуст».
+          RT.holidayUntieAttempted = false;
+          RT.holidaySackOpened = false;
+          RT.holidayRewardUnconfirmed = false;
+          RT.holidayRewardFailureReason = '';
+          RT.holidayRetryUsed = false;
+          RT.holidayUntieLastAt = 0;
+          holidaySetState(RT, HOLIDAY_STATE.SACK_DETECTED, 'повторный клик по мешку и развязка');
+          return { state: HOLIDAY_STATE.SACK_DETECTED, action: 'sack', reason: 'повторный клик по мешку и развязка' };
+        }
+        return { state: HOLIDAY_STATE.SACK_UNTIE_REQUESTED, action: 'wait', reason: 'ожидаем ответ игры после развязки мешка' };
+      }
+
+      case HOLIDAY_STATE.REWARD_CONFIRMED: {
+        // Награда получена — закрываем алерт и переходим к выходу.
+        holidaySetState(RT, HOLIDAY_STATE.REWARD_ALERT_CLOSED, 'награда подтверждена, закрываем алерт');
+        return { state: HOLIDAY_STATE.REWARD_ALERT_CLOSED, action: 'none', reason: 'награда подтверждена, переходим к выходу' };
+      }
+
+      case HOLIDAY_STATE.SACK_EMPTY_CONFIRMED: {
+        // Мешок пуст — награда ранее получена, переходим к выходу.
+        holidaySetState(RT, HOLIDAY_STATE.REWARD_ALERT_CLOSED, 'мешок пуст подтверждён, переходим к выходу');
+        return { state: HOLIDAY_STATE.REWARD_ALERT_CLOSED, action: 'none', reason: 'мешок пуст, переходим к выходу' };
+      }
+
+      case HOLIDAY_STATE.REWARD_ALERT_CLOSED: {
+        // Алерт закрыт — переходим к выходу из Подземки.
+        holidaySetState(RT, HOLIDAY_STATE.EXIT_REQUESTED, 'алерт закрыт, initiates exit');
+        return { state: HOLIDAY_STATE.EXIT_REQUESTED, action: 'exit', reason: 'переходим к выходу из Подземки' };
+      }
+
+            case HOLIDAY_STATE.EXIT_REQUESTED: {
+        // Выход передаётся единственному исполнителю — holidayExitTick, чтобы не
+        // дублировать клик «Выйти» и не инициировать выход дважды за один тик.
+        return { state: HOLIDAY_STATE.EXIT_REQUESTED, action: 'exit', reason: 'выход передаётся в holidayExitTick' };
+      }
+
+      case HOLIDAY_STATE.EXIT_CONFIRMATION: {
+        // Окно «Вы уверены?» — нажимаем «Выйти».
+        const confirmAlert = qa('div.alert, #alertbox, div.alertbox, div[role="alert"], .popup, .modal').find(a => isVisible(a) && /вы уверены\?/i.test(a.textContent || ''));
+        if (confirmAlert) {
+          const btn = qa('button.button, a.f, .button a.f, .actions button', confirmAlert).find(b => isVisible(b) && lower(b.textContent).includes('выйти'));
+          if (btn) {
+            btn.click();
+            markAction();
+            beginHolidayExit();
+            holidaySetState(RT, HOLIDAY_STATE.EXIT_CONFIRMED, 'подтверждён выход');
+            log('праздничная: подтверждён выход из Подземки');
+            return { state: HOLIDAY_STATE.EXIT_CONFIRMED, action: 'exit', reason: 'нажата кнопка подтверждения «Выйти»' };
+          }
+        }
+        return { state: HOLIDAY_STATE.EXIT_CONFIRMATION, action: 'wait', reason: 'окно подтверждения ещё не появилось или кнопка не найдена' };
+      }
+
+      case HOLIDAY_STATE.EXIT_CONFIRMED: {
+        // Выход подтверждён — ждём фактического покидания Подземки.
+        if (P.inside() === false) {
+          holidaySetState(RT, HOLIDAY_STATE.OUTSIDE_DUNGEON, 'персонаж покинул Подземку');
+          return { state: HOLIDAY_STATE.OUTSIDE_DUNGEON, action: 'none', reason: 'фактический выход подтверждён' };
+        }
+        return { state: HOLIDAY_STATE.EXIT_CONFIRMED, action: 'wait', reason: 'ожидаем фактического выхода из Подземки' };
+      }
+
+      case HOLIDAY_STATE.OUTSIDE_DUNGEON: {
+        // Персонаж фактически вне Подземки — цикл завершён, разрешаем следующий спуск.
+        holidaySetState(RT, HOLIDAY_STATE.NEXT_CYCLE, 'цикл завершён, разрешён следующий спуск');
+        return { state: HOLIDAY_STATE.NEXT_CYCLE, action: 'nextCycle', reason: 'цикл завершён, следующий спуск разрешён' };
+      }
+
+      case HOLIDAY_STATE.NEXT_CYCLE: {
+        return { state: HOLIDAY_STATE.NEXT_CYCLE, action: 'nextCycle', reason: 'ожидаем инициацию следующего цикла' };
+      }
+
+      default: {
+        return { state: cur, action: 'none', reason: 'неизвестное состояние' };
+      }
+    }
+  }
+
+  function resetTransientObjectState(RT) {
+    if (!RT) return;
+    RT.handledObjects = {};
+    RT.objectFlow = { active: false, key: '', room: null, stage: 0, code: '', btnText: '', startedAt: 0, okClickedAt: 0, reloaded: false };
+    RT.objectLockUntil = 0;
+    RT.pendingMove = { target: 0, startedAt: 0 };
+  }
+
+  function resetTransientOnce(RT) {
+    if (!RT) return false;
+    if (RT.objectStateReset === true) return false;
+    resetTransientObjectState(RT);
+    RT.objectStateReset = true;
+    return true;
+  }
+  // END HOLIDAY PERSISTENCE TEST SEAM
+
   const CFG = load(LS.cfg, DEFAULT_CFG);
   const UI = load(LS.ui, DEFAULT_UI);
-  const RT = load(LS.rt, DEFAULT_RT);
+  const RT_LOAD = parsePersistedRT(localStorage.getItem(LS.rt), DEFAULT_RT);
+  const RT = RT_LOAD.rt;
+  RT.persistLoadOk = RT_LOAD.ok;
+  RT.persistLoadReason = RT_LOAD.reason || '';
+  RT.persistVersion = HOLIDAY_PERSIST_VERSION;
+  if (!RT_LOAD.ok) {
+    RT.holidayBlocked = true;
+    RT.holidayBlockedReason = RT_LOAD.reason || 'persist-load-failed';
+  }
+  console.log('[DG][HOLIDAY][PERSIST] RESTORE ok=' + RT_LOAD.ok + ' reason=' + (RT_LOAD.reason || '-') + ' warns=' + (RT_LOAD.warns || []).join('|') + ' flags=' + JSON.stringify(holidayFlagSnapshot(RT)));
+
+  function holidayDeps() {
+    return {
+      LS,
+      now: () => now(),
+      save: (key, value) => save(key, value),
+      log: (msg) => console.log(msg),
+    };
+  }
+
+  function diagPersist(event, data) {
+    const flags = data && data.flags ? data.flags : holidayFlagSnapshot(RT);
+    const reasons = data && data.reasons ? data.reasons : [];
+    console.log('[DG][HOLIDAY][PERSIST] ' + event + ' ' + JSON.stringify({ flags, reasons }));
+  }
+
+  let holidayRestoreDone = false;
+
+  function restoreHolidayRuntime() {
+    if (holidayRestoreDone) return RT.persistLoadOk !== false;
+    const raw = localStorage.getItem(LS.rt);
+    const parsed = parsePersistedRT(raw, DEFAULT_RT);
+    for (const key of Object.keys(parsed.rt)) RT[key] = parsed.rt[key];
+    if (resetTransientOnce(RT)) {
+      RT.persistVersion = HOLIDAY_PERSIST_VERSION;
+      persistHolidayRT(RT, holidayDeps(), 'TRANSIENT_RESET');
+      objectTrace('restore transientReset=1 handledKeys=0 flowActive=0 lockUntil=0');
+    }
+    RT.persistLoadOk = parsed.ok;
+    RT.persistLoadReason = parsed.reason || '';
+    RT.persistVersion = HOLIDAY_PERSIST_VERSION;
+    if (!parsed.ok) {
+      RT.holidayBlocked = true;
+      RT.holidayBlockedReason = parsed.reason || 'persist-load-failed';
+    }
+    syncHolidayStage(RT);
+    holidayRestoreDone = true;
+    diagPersist('VERIFY', {
+      ok: parsed.ok,
+      reason: parsed.reason || 'ok',
+      warns: parsed.warns || [],
+      flags: holidayFlagSnapshot(RT),
+    });
+    console.log('[DG][HOLIDAY][PERSIST] RESTORE ok=' + parsed.ok + ' reason=' + (parsed.reason || '-') + ' warns=' + (parsed.warns || []).join('|') + ' flags=' + JSON.stringify(holidayFlagSnapshot(RT)));
+    return parsed.ok;
+  }
 
   const now = () => Date.now();
+
+  // Перехват нативных alert() игры (например, "Чемодан пуст" после развязки мешка).
+  // Даёт скрипту возможность зафиксировать получение награды даже когда игра
+  // показывает системное диалоговое окно вместо DOM-элемента.
+  (function() {
+    const _origAlert = window.alert;
+    const _origUnsafeAlert = (typeof unsafeWindow !== 'undefined' && unsafeWindow && typeof unsafeWindow.alert === 'function') ? unsafeWindow.alert : null;
+    function handleAlert(msg) {
+      try {
+        const t = String(msg || '');
+        console.log('[DG] праздничная: handleAlert вызван, текст="' + t + '"');
+        RT.lastAlertText = t;
+        RT.lastAlertAt = now();
+        persistHolidayRT(RT, holidayDeps(), 'ALERT_RECEIVED');
+        log('праздничная: перехвачен alert игры: "' + t + '"');
+        if (RT.holidayUntieAttempted || RT.holidaySackUntied) {
+          const ev = buildHolidayEvidence(t, { element: null });
+          if (ev.valid) {
+            markRewardConfirmed('intercepted-alert', ev);
+          } else if (RT.holidayRewardConfirmed !== true) {
+            RT.holidayRewardUnconfirmed = true;
+            RT.holidayRewardFailureReason = ev.reason;
+            persistHolidayRT(RT, holidayDeps(), 'REWARD_NOT_CONFIRMED');
+            diagPersist('REWARD_NOT_CONFIRMED', { reason: ev.reason, flags: holidayFlagSnapshot(RT) });
+          }
+        }
+      } catch (e) {
+        console.error('[DG] праздничная: handleAlert error:', e);
+      }
+    }
+    window.alert = function(msg) {
+      handleAlert(msg);
+      return _origAlert.apply(this, arguments);
+    };
+    if (_origUnsafeAlert) {
+      unsafeWindow.alert = function(msg) {
+        handleAlert(msg);
+        return _origUnsafeAlert.apply(this, arguments);
+      };
+    }
+  })();
+
+  // DOM-наблюдатель: ловит игровой modal/dialog с текстом «Чемодан пуст»,
+  // даже если игра не использует native alert().
+  (function() {
+    if (typeof MutationObserver !== 'function') return;
+    let lastDomAlertText = '';
+    let lastDomAlertAt = 0;
+    const obs = new MutationObserver(function(mutations) {
+      try {
+        if (RT.holidayRewardConfirmed) return;
+        if (!(RT.holidayUntieAttempted || RT.holidaySackUntied)) return;
+        const ev = holidayRewardEvidence();
+        if (!ev) return;
+        if (ev.text === lastDomAlertText && now() - lastDomAlertAt < 2000) return;
+        lastDomAlertText = ev.text;
+        lastDomAlertAt = now();
+        RT.lastAlertText = ev.text;
+        RT.lastAlertAt = now();
+        persistHolidayRT(RT, holidayDeps(), 'ALERT_RECEIVED');
+        if (ev.valid) {
+          markRewardConfirmed('dom-observer', ev);
+        } else {
+          RT.holidayRewardUnconfirmed = true;
+          RT.holidayRewardFailureReason = ev.reason;
+          persistHolidayRT(RT, holidayDeps(), 'REWARD_NOT_CONFIRMED');
+          diagPersist('REWARD_NOT_CONFIRMED', { reason: ev.reason, flags: holidayFlagSnapshot(RT) });
+        }
+      } catch (e) {
+        console.error('[DG] праздничная: DOM-observer error:', e);
+      }
+    });
+    if (document.body) {
+      obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+    } else {
+      document.addEventListener('DOMContentLoaded', function() {
+        if (document.body) obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+      });
+    }
+  })();
+
   const q= (s, r=document) => r.querySelector(s);
   const qa = (s, r=document) => Array.from(r.querySelectorAll(s));
 
@@ -11094,6 +12594,8 @@ const MODULES = [
 
   function canAction(minGapMs) {
     const gap = Math.max(GLOBAL_GAP_MS, minGapMs || 0);
+    // Während des Exit-Flows (exitInitiiert) pageLoadUntil ignorieren, damit der Ausgang nicht blockiert wird
+    if (!RT.exitInitiated && RT.pageLoadUntil && now() < RT.pageLoadUntil) return false;
     return (now() - RT.lastActionAt) >= gap;
   }
 
@@ -11141,6 +12643,41 @@ const MODULES = [
     // дуэли бывают на /alley/fight/... (и местами на /fight/...)
     fight:  () => /^\/(fight|alley\/fight)\//.test(location.pathname),
   };
+
+  /***********************
+   * HOLIDAY (ЗЛОЙ ВОЛК) DETECTION
+   ***********************/
+  // Праздничная подземка «Злой Волк» (соло, код 3):
+  //  - на лобби /dungeon/ есть баннер .dungeon-banner-winter с enterSoloDungeon(3)
+  //  - внутри /dungeon/inside/ карта имеет класс .snow или есть объект data-code="boss5" (Волк)
+  function isHolidayDungeon() {
+    try {
+      if (P.lobby()) {
+        return !!q('.dungeon-banner-winter');
+      }
+      if (P.inside()) {
+        const map = q('#content.dungeon-map.snow, .dungeon.dungeon-map.snow');
+        if (map) return true;
+        const wolf = qa('img[data-code="boss5"], img[data-code="boss5"]');
+        if (wolf.length) return true;
+        // фолбек: текст про Волка / снежинки
+        const txt = lower(document.body?.textContent || '');
+        if (txt.includes('волк украл') || txt.includes('верни праздник')) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  // Парсинг счётчика побед из баннера «Побед над боссом: X из 30»
+  function parseHolidayWins() {
+    try {
+      const banner = q('.dungeon-banner-winter');
+      if (!banner) return null;
+      const m = (banner.textContent || '').match(/побед\s*над\s*боссом\s*:?\s*(\d+)\s*из\s*(\d+)/i);
+      if (m) return { wins: parseInt(m[1], 10), total: parseInt(m[2], 10) };
+    } catch (e) {}
+    return null;
+  }
 
   /***********************
    * AJAX helpers
@@ -11222,7 +12759,7 @@ const MODULES = [
   }
 
   async function refreshTicketsUI() {
-    if (!panel || !q('#dg-tickets-box', panel)) return;
+    if (!panel) return;
     let doc = document;
     if (!location.pathname.startsWith('/player/')) {
       try {
@@ -11276,7 +12813,62 @@ const MODULES = [
     }
   }
 
+
+  function startSelectedDungeon() {
+    const ds = RT.dungeonState || {};
+    // Определяем режим по включённому блоку (приоритет: holiday > group > solo)
+    let mode = ds.selected || 'solo';
+    if (ds.holiday && ds.holiday.enabled) mode = 'holiday';
+    else if (ds.group && ds.group.enabled) mode = 'group';
+    else if (ds.solo && ds.solo.enabled) mode = 'solo';
+    ds.selected = mode;
+    // не прерываем уже выполняющийся другой режим
+    if (CFG.enabled && !CFG.paused) {
+      log('уже работает: ' + (ds[mode] ? mode : '—') + ' — повторный START игнорирован');
+      return;
+    }
+    resetTransientObjectState(RT);
+    CFG.enabled = true;
+    CFG.paused = false;
+    RT.cycles = RT.cycles || { runsDone: 0, wantRuns: null, justExited: false };
+    RT.cycles.runsDone = 0;
+    ds[mode] = ds[mode] || { enabled: false, paused: false, runsDone: 0, wantRuns: null };
+    ds[mode].enabled = true;
+    ds[mode].paused = false;
+    save(LS.cfg, CFG);
+    save(LS.rt, RT);
+    renderButtons();
+  log('START — режим: ' + mode + '. Перехожу на /dungeon/.');
+  RT.navigatedToDungeon = false;
+  save(LS.rt, RT);
+  ModuleSessionRegistry.restartIntervals('dungeon');
+  // Запускаем конкретный режим напрямую (эталонная работа)
+  if (mode === 'solo') { RT.holiday = false; startSoloDungeon().catch(e => log('соло: ' + (e && e.message || e))); }
+  else if (mode === 'holiday') {
+    const prep = prepareHolidayCycleStart(RT, holidayDeps());
+    if (!prep.started) {
+      RT.status = 'Волк: старт заблокирован — ' + prep.reason;
+      persistHolidayRT(RT, holidayDeps(), 'CYCLE_START_BLOCKED');
+      renderStatus();
+      return;
+    }
+    RT.holiday = true;
+    RT.objectFlow = { active: false, key: '', room: null, stage: 0, code: '', btnText: '', startedAt: 0 };
+    startHolidayDungeon().catch(e => log('волк: ' + (e && e.message || e)));
+  }
+  else if (mode === 'group') { RT.holiday = false; startGroupDungeon().catch(e => log('группа: ' + (e && e.message || e))); }
+  save(LS.rt, RT);
+}
+
   async function startSoloDungeon() {
+    resetTransientObjectState(RT);
+    CFG.enabled = true;
+    CFG.paused = false;
+    RT.dungeonState = RT.dungeonState || {};
+    RT.dungeonState.solo = RT.dungeonState.solo || {};
+    RT.dungeonState.solo.enabled = true;
+    RT.dungeonState.solo.paused = false;
+    save(LS.cfg, CFG); save(LS.rt, RT);
     if (CFG.tickets && CFG.tickets.autoSolo) {
       const ok = await useDungeonTicket('solo');
       if (ok) await waitMs(1200);
@@ -11293,7 +12885,9 @@ const MODULES = [
     }
     if (typeof uw.dungeonBoosts?.enterSoloDungeon === 'function') {
       try {
+        // Обычная одиночная подземка — всегда код 2
         uw.dungeonBoosts.enterSoloDungeon(2);
+        log('одиночная: код 2');
       } catch (e) {
         log('одиночная: не вошёл — ' + (e && e.message || e));
         return;
@@ -11331,7 +12925,7 @@ const MODULES = [
 
   function applyDungeonPanelSize(el) {
     if (!el) return;
-    el.style.width = '580px';
+    el.style.width = '960px';
     el.style.maxWidth = '92vw';
   }
 
@@ -11395,10 +12989,140 @@ const MODULES = [
     if (refresh) refresh.onclick = () => refreshTicketsUI();
   }
 
+  async function startHolidayDungeon() {
+    // Автозапуск скрипта при ручном спуске
+    resetTransientObjectState(RT);
+    CFG.enabled = true;
+    CFG.paused = false;
+    RT.dungeonState = RT.dungeonState || {};
+    RT.dungeonState.holiday = RT.dungeonState.holiday || {};
+    RT.dungeonState.holiday.enabled = true;
+    RT.dungeonState.holiday.paused = false;
+    save(LS.cfg, CFG); save(LS.rt, RT);
+    try { renderButtons(); } catch (e) {}
+
+    // Если не на лобби подземки — сначала перейти туда
+    if (!P.lobby()) {
+      log('праздничная: переход на /dungeon/');
+      try { hardNavigate('/dungeon/'); } catch (e) {}
+      await waitMs(1500);
+      if (!P.lobby()) {
+        log('праздничная: не удалось перейти на /dungeon/');
+        return;
+      }
+    }
+    log('праздничная (Волк): вход');
+    RT.holiday = true;
+    save(LS.rt, RT);
+
+    // 1) Любая кнопка внутри баннера (бесплатная или платная)
+    const anyBtn = qa('.dungeon-banner-winter__button').find(b => isVisible(b));
+    log('праздничная: найдено кнопок спуска: ' + qa('.dungeon-banner-winter__button').length);
+    if (anyBtn) {
+      try { anyBtn.click(); markAction(); log('праздничная: клик по кнопке спуска (' + (anyBtn.getAttribute('onclick') || '') + ')'); } catch (e) {}
+      return;
+    }
+
+    // 2) Фолбек: ищем по тексту
+    const textBtn = qa('.dungeon-banner-winter__button, .dungeon-banner__button, button, .button').find(b => isVisible(b) && /спуститься/i.test(b.textContent || ''));
+    if (textBtn) {
+      try { textBtn.click(); markAction(); log('праздничная: клик по тексту «Спуститься»'); } catch (e) {}
+      return;
+    }
+    // фолбек: кнопка «Спуститься сейчас» (за мед)
+    const nowBtn = qa('.dungeon-banner-winter__button, button, .button').find(b => isVisible(b) && /сейчас/i.test(b.textContent || ''));
+    if (nowBtn) {
+      try { nowBtn.click(); markAction(); log('праздничная: клик по «Спуститься сейчас»'); } catch (e) {}
+      return;
+    }
+
+    // 3) Фолбек: вызов API (если кнопок нет)
+    if (typeof uw.dungeonBoosts?.enterSoloDungeon === 'function') {
+      try {
+        uw.dungeonBoosts.enterSoloDungeon(3);
+        log('праздничная: локация «Злой Волк», код 3 (api)');
+      } catch (e) {
+        log('праздничная: не вошёл — ' + (e && e.message || e));
+        return;
+      }
+    } else {
+      log('праздничная: нет доступного спуска (жди таймер или включи «За мед»)');
+    }
+    try { markAction(); } catch (e) {}
+  }
+
   function bindSoloButtons(root) {
     const go = q('#dg-solo-go', root);
     if (go) go.onclick = () => startSoloDungeon();
+    const hgo = q('#dg-holiday-go', root);
+    if (hgo) hgo.onclick = () => startHolidayDungeon();
+
+    // Per-dungeon Descend buttons
+    const soloDescend = q('#dg-dg-solo-descend', root);
+    if (soloDescend) soloDescend.onclick = () => { setDungeonState('solo', true, false); startSoloDungeon(); };
+    const groupDescend = q('#dg-dg-group-descend', root);
+    if (groupDescend) groupDescend.onclick = () => { setDungeonState('group', true, false); startGroupDungeon(); };
+    const holidayDescend = q('#dg-dg-holiday-descend', root);
+    if (holidayDescend) holidayDescend.onclick = () => { setDungeonState('holiday', true, false); startHolidayDungeon(); };
+
+    // Per-dungeon Pause buttons
+    const soloPause = q('#dg-dg-solo-pause', root);
+    if (soloPause) soloPause.onclick = () => { setDungeonState('solo', true, true); CFG.paused = true; save(LS.cfg, CFG); renderButtons(); renderStatus(); };
+    const groupPause = q('#dg-dg-group-pause', root);
+    if (groupPause) groupPause.onclick = () => { setDungeonState('group', true, true); CFG.paused = true; save(LS.cfg, CFG); renderButtons(); renderStatus(); };
+    const holidayPause = q('#dg-dg-holiday-pause', root);
+    if (holidayPause) holidayPause.onclick = () => { setDungeonState('holiday', true, true); CFG.paused = true; save(LS.cfg, CFG); renderButtons(); renderStatus(); };
+
+    // Per-dungeon Stop buttons
+    const soloStop = q('#dg-dg-solo-stop', root);
+    if (soloStop) soloStop.onclick = () => { setDungeonState('solo', false, false); checkGlobalStop(); renderButtons(); renderStatus(); };
+    const groupStop = q('#dg-dg-group-stop', root);
+    if (groupStop) groupStop.onclick = () => { setDungeonState('group', false, false); checkGlobalStop(); renderButtons(); renderStatus(); };
+    const holidayStop = q('#dg-dg-holiday-stop', root);
+    if (holidayStop) holidayStop.onclick = () => { setDungeonState('holiday', false, false); checkGlobalStop(); renderButtons(); renderStatus(); };
+
     bindTicketControls(root);
+
+    // Per-dungeon runs inputs
+    const soloRuns = q('#dg-solo-runs', root);
+    if (soloRuns) soloRuns.onchange = (e) => { RT.dungeonState = RT.dungeonState || {}; RT.dungeonState.solo = RT.dungeonState.solo || {}; RT.dungeonState.solo.wantRuns = Math.max(1, parseInt(e.target.value || '1', 10) || 1); save(LS.rt, RT); renderRuns(); };
+    const groupRuns = q('#dg-group-runs', root);
+    if (groupRuns) groupRuns.onchange = (e) => { RT.dungeonState = RT.dungeonState || {}; RT.dungeonState.group = RT.dungeonState.group || {}; RT.dungeonState.group.wantRuns = Math.max(1, parseInt(e.target.value || '1', 10) || 1); save(LS.rt, RT); renderRuns(); };
+    const holidayRuns = q('#dg-holiday-runs', root);
+    if (holidayRuns) holidayRuns.onchange = (e) => { RT.dungeonState = RT.dungeonState || {}; RT.dungeonState.holiday = RT.dungeonState.holiday || {}; RT.dungeonState.holiday.wantRuns = Math.max(1, parseInt(e.target.value || '1', 10) || 1); save(LS.rt, RT); renderRuns(); };
+  }
+
+  function setDungeonState(dungeon, enabled, paused) {
+    RT.dungeonState = RT.dungeonState || { solo: { enabled: false, paused: false, runsDone: 0, wantRuns: null }, group: { enabled: false, paused: false, runsDone: 0, wantRuns: null }, holiday: { enabled: false, paused: false, runsDone: 0, wantRuns: null } };
+    const st = RT.dungeonState[dungeon];
+    if (st) { st.enabled = enabled; st.paused = paused; }
+    save(LS.rt, RT);
+  }
+
+  function checkGlobalStop() {
+    const ds = RT.dungeonState || {};
+    const anyEnabled = ds.solo?.enabled || ds.group?.enabled || ds.holiday?.enabled;
+    if (!anyEnabled) {
+      CFG.enabled = false;
+      CFG.paused = false;
+      save(LS.cfg, CFG);
+    }
+  }
+
+  function startGroupDungeon() {
+    resetTransientObjectState(RT);
+    CFG.enabled = true;
+    CFG.paused = false;
+    RT.dungeonState = RT.dungeonState || {};
+    RT.dungeonState.group = RT.dungeonState.group || {};
+    RT.dungeonState.group.enabled = true;
+    RT.dungeonState.group.paused = false;
+    save(LS.cfg, CFG); save(LS.rt, RT);
+    // Group dungeon descent — uses group ticket + auto-create/invite/descend flow
+    if (CFG.tickets && CFG.tickets.autoGroup) {
+      useDungeonTicket('group');
+    }
+    log('группа: вход (auto-create/invite/descend через основной тик)');
   }
 
   function insertAfterStartRow(root, node) {
@@ -11437,7 +13161,6 @@ const MODULES = [
   function ensureSoloBlock(root) {
     if (!root) return;
     applyDungeonPanelSize(root);
-    ensureTicketsBlock(root);
   }
 
   function createUI() {
@@ -11480,67 +13203,112 @@ const MODULES = [
     const body = ui.body;
 
     body.innerHTML = `
-<div style="display:flex;gap:6px;margin-bottom:8px;">
-  <button id="dg-start" class="mw-btn">▶ СТАРТ</button>
-  <button id="dg-pause" class="mw-btn">⏸ ПАУЗА</button>
-  <button id="dg-stop"  class="mw-btn">⏹ СТОП</button>
+<div style="display:flex;gap:8px;margin-bottom:10px;">
+  <button id="dg-start" class="mw-btn">▶ START</button>
+  <button id="dg-pause" class="mw-btn">⏸ PAUSE</button>
+  <button id="dg-stop" class="mw-btn">⏹ STOP</button>
 </div>
 
-${ticketsBlockHtml()}
+<div class="dg-dungeon-grid">
+  <div class="dg-dungeon-block" data-dungeon="solo">
+    <div class="dg-col-head">
+      <img src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRL-VJbwnUB6mpC8rjwKXeqeZdReHnJwY2JtECpIbDvPg&s=10" alt="Соло">
+      <span>Соло</span>
+      <label class="dg-head-enabled" title="Вкл соло"><input type="checkbox" id="dg-solo-enabled" style="margin:0;"> Вкл</label>
+    </div>
+    <div class="dg-top-row">
+      <label class="field dg-runs" title="Количество спусков">
+        <input type="number" id="dg-solo-runs" value="1" min="1" max="50"/>
+      </label>
+      <label class="dg-ico-btn" id="ico-solo-ticket" title="Билет одиночной">
+        <input type="checkbox" class="dg-ico-check" style="display:none;" id="dg-solo-ticket"/>
+        <img src="/@/images/obj/metro2.png" alt=""/>
+        <span class="dg-ticket-count" id="dg-ticket-solo-count">—</span>
+      </label>
+    </div>
+    <div class="dg-ico-row" id="dg-solo-boosts"></div>
+  </div>
 
-<div class="dg-two">
-  <div class="mw-panel-section">
-    <div class="mw-panel-section-title">Роль</div>
-    <label style="display:inline-flex; align-items:center; margin-right:12px; cursor:pointer;"><input type="radio" name="dg-role" value="LEADER" style="margin-right:5px;"> Лидер</label>
-    <label style="display:inline-flex; align-items:center; cursor:pointer;"><input type="radio" name="dg-role" value="TAIL" style="margin-right:5px;"> Хвост</label>
-    <label style="display:flex; align-items:center; cursor:pointer; font-size:12px; color:#1f7a48; font-weight:700; margin-top:6px;">
-      <input type="checkbox" id="dg-solo-relic" style="margin-right:5px;"> Соло с реликтом
+  <div class="dg-dungeon-block" data-dungeon="group">
+    <div class="dg-col-head">
+      <img src="/@/images/pers/obama.png" alt="Группа">
+      <span>Группа</span>
+      <label class="dg-head-enabled" title="Вкл группа"><input type="checkbox" id="dg-group-enabled" style="margin:0;"> Вкл</label>
+    </div>
+    <div class="dg-top-row">
+      <label class="field dg-runs" title="Количество спусков">
+        <input type="number" id="dg-group-runs" value="1" min="1" max="50"/>
+      </label>
+      <label class="dg-ico-btn" id="ico-group-ticket" title="Билет групповой">
+        <input type="checkbox" class="dg-ico-check" style="display:none;" id="dg-group-ticket"/>
+        <img src="/@/images/obj/metro2.png" alt=""/>
+        <span class="dg-ticket-count" id="dg-ticket-group-count">—</span>
+      </label>
+      <label class="dg-ico-btn" id="ico-group-relic" title="Соло с реликтом">
+        <input type="checkbox" class="dg-ico-check" style="display:none;" id="dg-group-relic"/>
+        <img src="/@/images/obj/relict/rock82_128.png" alt=""/>
+      </label>
+    </div>
+    <div class="dg-ico-row" id="dg-group-boosts"></div>
+    <div class="dg-ico-row">
+      <label class="dg-ico-btn dg-ico-radio" id="ico-role-leader" title="Лидер">
+        <input type="radio" class="dg-ico-check" name="dg-role" style="display:none;" value="LEADER" id="dg-role-leader"/>
+        <img src="/@/images/obj/crown.png" alt=""/>
+      </label>
+      <label class="dg-ico-btn dg-ico-radio" id="ico-role-tail" title="Хвост">
+        <input type="radio" class="dg-ico-check" name="dg-role" style="display:none;" value="TAIL" id="dg-role-tail"/>
+        <img src="/@/images/pers/man108_thumb.png" alt=""/>
+      </label>
+      <label class="dg-ico-btn" id="ico-autoinvite" title="Авто-инвайт">
+        <input type="checkbox" class="dg-ico-check" style="display:none;" id="dg-autoinvite"/>
+        <img src="/@/images/obj/phones/gold_phone.png" alt=""/>
+      </label>
+    </div>
+    <div class="dg-invite-list">
+      <img src="/@/images/obj/phones/gold_phone.png" alt=""/>
+      <input type="text" id="dg-invitelist" placeholder="Ник1, Ник2, 12345"/>
+    </div>
+  </div>
+
+  <div class="dg-dungeon-block" data-dungeon="holiday">
+    <div class="dg-col-head">
+      <img src="/@/images/pers/ny2014_wolf.png" alt="Волк">
+      <span>Волк</span>
+      <label class="dg-head-enabled" title="Вкл волк"><input type="checkbox" id="dg-holiday-enabled" style="margin:0;"> Вкл</label>
+    </div>
+    <div class="dg-top-row">
+      <label class="field dg-runs" title="Количество спусков">
+        <input type="number" id="dg-holiday-runs" value="1" min="1" max="50"/>
+      </label>
+      <label class="dg-ico-btn" id="ico-holiday-paymed" title="За мед">
+        <input type="checkbox" class="dg-ico-check" style="display:none;" id="dg-holiday-paymed"/>
+        <img src="/@/images/obj/med.png" alt=""/>
+      </label>
+    </div>
+    <div style="font-size:11px; margin-top:4px;">Побед: <b id="dg-holiday-wins">—</b>/<b id="dg-holiday-total">30</b></div>
+  </div>
+</div>
+
+<div style="margin-top:8px;">
+  <div style="font-size:11px;font-weight:700;margin-bottom:4px;opacity:0.8;">Усиления</div>
+  <div class="dg-ico-row" style="margin-bottom:6px;">
+    <label class="dg-ico-btn" id="ico-medkit" title="Снять аптечки">
+      <input type="checkbox" class="dg-ico-check" style="display:none;" id="dg-medkit-off"/>
+      <img src="/@/images/obj/med.png" alt=""/>
     </label>
   </div>
-  <div class="mw-panel-section">
-    <div class="mw-panel-section-title">Цикл спусков</div>
-    <div style="display:flex; flex-wrap:wrap; gap:6px 10px; margin-bottom:6px;">
-      <label style="display:flex; align-items:center; cursor:pointer; font-size:11px;"><input type="checkbox" id="dg-cycles-enabled" style="margin-right:5px;"> Вкл</label>
-      <label style="display:flex; align-items:center; cursor:pointer; font-size:11px;"><input type="checkbox" id="dg-autoexit" style="margin-right:5px;"> Выход</label>
-      <label style="display:flex; align-items:center; cursor:pointer; font-size:11px;"><input type="checkbox" id="dg-autoreset" style="margin-right:5px;"> Сброс</label>
-    </div>
-    <div style="display:flex; align-items:center; gap:6px;">
-      <span style="font-size:11px;">Спусков:</span>
-      <input id="dg-runs" type="number" min="1" max="50" class="mw-input" style="width:52px;">
-      <span style="opacity:.85;font-size:12px;font-weight:650;">сделано <span id="dg-runs-done" style="font-weight:800;color:#1f7a48;">0</span></span>
-    </div>
-  </div>
-</div>
-
-<div class="mw-panel-section">
-  <div class="mw-panel-section-title">Группа</div>
-  <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 4px 8px;">
-    <label style="display:flex; align-items:center; cursor:pointer; font-size:11px;"><input type="checkbox" id="dg-autocreate" style="margin-right:5px;"> Создать</label>
-    <label style="display:flex; align-items:center; cursor:pointer; font-size:11px;"><input type="checkbox" id="dg-autoinvite" style="margin-right:5px;"> Инвайт</label>
-    <label style="display:flex; align-items:center; cursor:pointer; font-size:11px;"><input type="checkbox" id="dg-autoaccept" style="margin-right:5px;"> Принять</label>
-    <label style="display:flex; align-items:center; cursor:pointer; font-size:11px;"><input type="checkbox" id="dg-autodescend" style="margin-right:5px;"> Спуск</label>
-  </div>
-  <input id="dg-invitelist" type="text" placeholder="Инвайт-лист: Ник1, Ник2, 12345" class="mw-input" style="width:100%;margin-top:6px;">
-</div>
-
-<div class="dg-two">
-  <div class="mw-panel-section">
-    <div class="mw-panel-section-title">Усиления</div>
-    <div style="display:flex; gap:10px; flex-wrap:wrap;">
-      <label style="display:flex; align-items:center; cursor:pointer; font-size:11px;"><input type="checkbox" id="dg-boosts-enabled" style="margin-right:5px;"> Покупать</label>
-      <label style="display:flex; align-items:center; cursor:pointer; font-size:11px;"><input type="checkbox" id="dg-medkit-off" style="margin-right:5px;"> Снять аптечки</label>
-    </div>
-    <div id="dg-boost-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px;"></div>
-  </div>
-  <div class="mw-panel-section">
-    <div class="mw-panel-section-title">Бой</div>
-    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-      <label style="display:flex; align-items:center; cursor:pointer; font-size:11px;"><input type="checkbox" id="dg-heal-enabled" style="margin-right:5px;"> Лечить при HP &lt;</label>
-      <input type="number" id="dg-heal-hp" min="1" max="100" class="mw-input" style="width:46px;">
-      <span style="font-size:11px;">%</span>
-    </div>
-    <label style="display:flex; align-items:center; cursor:pointer; font-size:11px; margin-top:6px;">
-      <input type="checkbox" id="dg-speed-enabled" style="margin-right:5px;"> Скип одиночных боёв
+  <div class="dg-ico-row" id="dg-boost-row"></div>
+  <div class="dg-ico-row" style="margin-top:6px;">
+    <label class="dg-ico-btn" id="ico-heal" title="Лечить перед боем">
+      <input type="checkbox" class="dg-ico-check" style="display:none;" id="dg-heal-enabled"/>
+      <img src="/@/images/obj/drugs5.png" alt=""/>
+    </label>
+    <label style="display:flex;align-items:center;gap:4px;font-size:11px;">
+      HP <input type="number" id="dg-heal-hp" value="35" min="1" max="100" style="width:40px;"/>%
+    </label>
+    <label class="dg-ico-btn" id="ico-speed" title="Скип одиночных боёв">
+      <input type="checkbox" class="dg-ico-check" style="display:none;" id="dg-speed-enabled"/>
+      <img src="/@/images/ico/ok-small.png" alt=""/>
     </label>
   </div>
 </div>
@@ -11590,75 +13358,63 @@ ${ticketsBlockHtml()}
     }
 
     // Buttons
-    q('#dg-start', panel).onclick = () => startBot();
+    // Общие кнопки управления — единый центр, без дублей внутри блоков
+    q('#dg-start', panel).onclick = () => startSelectedDungeon();
     q('#dg-pause', panel).onclick = () => togglePause();
     q('#dg-stop', panel).onclick = () => stopBot();
-    if (q('#dg-solo-go', panel)) q('#dg-solo-go', panel).onclick = () => startSoloDungeon();
-    bindTicketControls(panel);
-    refreshTicketsUI();
 
-    // Bind fields
-    qa('input[name="dg-role"]', panel).forEach(r => {
+    // Выбор режима подземки (выбранный ≠ выполняющийся)
+    qa('input[name="dg-mode"]', panel).forEach(r => {
       r.onchange = () => {
-        CFG.role = r.value;
-        save(LS.cfg, CFG);
+        RT.dungeonState = RT.dungeonState || {};
+        RT.dungeonState.selected = r.value;
+        save(LS.rt, RT);
         renderButtons();
       };
     });
 
-    q('#dg-autocreate', panel).onchange = (e) => { CFG.group.autoCreate = e.target.checked; save(LS.cfg, CFG); };
-    q('#dg-autoinvite', panel).onchange = (e) => { CFG.group.autoInvite = e.target.checked; save(LS.cfg, CFG); };
-    q('#dg-autoaccept', panel).onchange = (e) => { CFG.group.autoAcceptInvite = e.target.checked; save(LS.cfg, CFG); };
-    q('#dg-autodescend', panel).onchange = (e) => { CFG.group.autoDescend = e.target.checked; save(LS.cfg, CFG); };
-    q('#dg-solo-relic', panel).onchange = (e) => { CFG.group.soloWithRelic = e.target.checked; save(LS.cfg, CFG); };
+    // Иконк-кнопки: клик по иконке переключает чекбокс/рау
+    function icoChecked(id) {
+      const el = q('#' + id, panel);
+      return el ? !!el.checked : false;
+    }
+    function icoToggle(id) {
+      const el = q('#' + id, panel);
+      if (!el) return false;
+      el.checked = !el.checked;
+      return el.checked;
+    }
 
-    q('#dg-invitelist', panel).onchange = (e) => {
-      CFG.group.inviteList = String(e.target.value || '');
-      save(LS.cfg, CFG);
-    };
+    // Соло
+    q('#ico-solo-ticket', panel).onclick = (e) => { e.preventDefault(); CFG.tickets = CFG.tickets || {}; CFG.tickets.autoSolo = icoToggle('dg-solo-ticket'); save(LS.cfg, CFG); renderButtons(); };
+    q('#ico-heal', panel).onclick = (e) => { e.preventDefault(); CFG.heal.enabled = icoToggle('dg-heal-enabled'); save(LS.cfg, CFG); renderButtons(); };
+    q('#ico-speed', panel).onclick = (e) => { e.preventDefault(); CFG.fights.speedMode.enabled = icoToggle('dg-speed-enabled'); save(LS.cfg, CFG); renderButtons(); };
 
+    // Группа
+    q('#ico-group-ticket', panel).onclick = (e) => { e.preventDefault(); CFG.tickets = CFG.tickets || {}; CFG.tickets.autoGroup = icoToggle('dg-group-ticket'); save(LS.cfg, CFG); renderButtons(); };
+    q('#ico-group-relic', panel).onclick = (e) => { e.preventDefault(); CFG.group.soloWithRelic = icoToggle('dg-group-relic'); save(LS.cfg, CFG); renderButtons(); };
+    q('#ico-medkit', panel).onclick = (e) => { e.preventDefault(); CFG.boosts = CFG.boosts || {}; CFG.boosts.disableMedkitPack = icoToggle('dg-medkit-off'); save(LS.cfg, CFG); renderButtons(); };
+    q('#ico-role-leader', panel).onclick = (e) => { e.preventDefault(); q('#dg-role-leader', panel).checked = true; CFG.role = 'LEADER'; save(LS.cfg, CFG); renderButtons(); };
+    q('#ico-role-tail', panel).onclick = (e) => { e.preventDefault(); q('#dg-role-tail', panel).checked = true; CFG.role = 'TAIL'; save(LS.cfg, CFG); renderButtons(); };
+    q('#ico-autoinvite', panel).onclick = (e) => { e.preventDefault(); CFG.group.autoInvite = icoToggle('dg-autoinvite'); save(LS.cfg, CFG); renderButtons(); };
 
+    // Волк
+    q('#ico-holiday-paymed', panel).onclick = (e) => { e.preventDefault(); CFG.holiday = CFG.holiday || {}; CFG.holiday.payWithMed = icoToggle('dg-holiday-paymed'); save(LS.cfg, CFG); renderButtons(); };
 
-    q('#dg-cycles-enabled', panel).onchange = (e) => { CFG.cycles.enabled = e.target.checked; save(LS.cfg, CFG); };
-    q('#dg-autoexit', panel).onchange = (e) => { CFG.cycles.autoExitOnFinish = e.target.checked; save(LS.cfg, CFG); };
-    q('#dg-autoreset', panel).onchange = (e) => {
-      CFG.cycles.autoResetCooldown = e.target.checked;
-      CFG.tickets = CFG.tickets || {};
-      CFG.tickets.autoGroup = e.target.checked;
-      const card = q('#dg-ticket-auto-group', panel);
-      if (card) card.checked = e.target.checked;
-      save(LS.cfg, CFG);
-    };
-    q('#dg-runs', panel).onchange = (e) => {
-      let v = parseInt(e.target.value, 10) || 1;
-      v = Math.max(1, Math.min(50, v));
-      CFG.cycles.desiredRuns = v;
-      e.target.value = String(v);
-      save(LS.cfg, CFG);
-      RT.cycles = RT.cycles || { runsDone: 0, wantRuns: null, justExited: false };
-      RT.cycles.wantRuns = v;
-      save(LS.rt, RT);
-      renderRuns();
-    };
+    // Поля
+    q('#dg-heal-hp', panel).onchange = (e) => { let v = parseInt(e.target.value, 10) || 35; v = Math.max(1, Math.min(100, v)); CFG.heal.hpBelow = v; e.target.value = String(v); save(LS.cfg, CFG); };
+    q('#dg-invitelist', panel).onchange = (e) => { CFG.group.inviteList = String(e.target.value || ''); save(LS.cfg, CFG); };
+    q('#dg-solo-runs', panel).onchange = (e) => { let v = parseInt(e.target.value, 10) || 1; v = Math.max(1, Math.min(50, v)); RT.dungeonState.solo.wantRuns = v; e.target.value = String(v); save(LS.rt, RT); renderRuns(); };
+    q('#dg-group-runs', panel).onchange = (e) => { let v = parseInt(e.target.value, 10) || 1; v = Math.max(1, Math.min(50, v)); RT.dungeonState.group.wantRuns = v; e.target.value = String(v); save(LS.rt, RT); renderRuns(); };
+    q('#dg-holiday-runs', panel).onchange = (e) => { let v = parseInt(e.target.value, 10) || 1; v = Math.max(1, Math.min(50, v)); CFG.holiday = CFG.holiday || {}; CFG.holiday.runs = v; RT.dungeonState.holiday.wantRuns = v; e.target.value = String(v); save(LS.cfg, CFG); save(LS.rt, RT); renderRuns(); };
 
-    q('#dg-boosts-enabled', panel).onchange = (e) => { CFG.boosts.enabled = e.target.checked; save(LS.cfg, CFG); renderBoostGrid(); };
-    q('#dg-medkit-off', panel).onchange = (e) => { CFG.boosts.disableMedkitPack = e.target.checked; save(LS.cfg, CFG); };
-
-    q('#dg-heal-enabled', panel).onchange = (e) => { CFG.heal.enabled = e.target.checked; save(LS.cfg, CFG); };
-
-    q('#dg-heal-hp', panel).onchange = (e) => {
-      let v = parseInt(e.target.value, 10) || 35;
-      v = Math.max(1, Math.min(100, v));
-      CFG.heal.hpBelow = v;
-      e.target.value = String(v);
-      save(LS.cfg, CFG);
-    };
-
-    // 🔥 НОВЫЕ: обработчики быстрого режима
-    q('#dg-speed-enabled', panel).onchange = (e) => {
-      CFG.fights.speedMode.enabled = e.target.checked;
-      save(LS.cfg, CFG);
-    };
+    // Вкл-переключатели блоков (также выбирают режим)
+    const soloEnabledCb = q('#dg-solo-enabled', panel);
+    if (soloEnabledCb) soloEnabledCb.onchange = (e) => { RT.dungeonState.solo.enabled = e.target.checked; if (e.target.checked) { RT.dungeonState.selected = 'solo'; } save(LS.rt, RT); renderButtons(); };
+    const groupEnabledCb = q('#dg-group-enabled', panel);
+    if (groupEnabledCb) groupEnabledCb.onchange = (e) => { RT.dungeonState.group.enabled = e.target.checked; if (e.target.checked) { RT.dungeonState.selected = 'group'; } save(LS.rt, RT); renderButtons(); };
+    const holidayEnabledCb = q('#dg-holiday-enabled', panel);
+    if (holidayEnabledCb) holidayEnabledCb.onchange = (e) => { CFG.holiday = CFG.holiday || {}; CFG.holiday.enabled = e.target.checked; RT.dungeonState.holiday.enabled = e.target.checked; if (e.target.checked) { RT.dungeonState.selected = 'holiday'; } save(LS.cfg, CFG); save(LS.rt, RT); renderButtons(); };
 
     loadCFGToUI();
     renderBoostGrid();
@@ -11669,39 +13425,47 @@ ${ticketsBlockHtml()}
 
   function loadCFGToUI() {
     if (!panel) return;
+    RT.dungeonState = RT.dungeonState || { solo: { enabled: false, paused: false, runsDone: 0, wantRuns: null }, group: { enabled: false, paused: false, runsDone: 0, wantRuns: null }, holiday: { enabled: false, paused: false, runsDone: 0, wantRuns: null }, selected: 'solo' };
+
+    // режим подземки: определяем по включённому блоку
+    let sel = RT.dungeonState.selected || 'solo';
+    if (RT.dungeonState.holiday && RT.dungeonState.holiday.enabled) sel = 'holiday';
+    else if (RT.dungeonState.group && RT.dungeonState.group.enabled) sel = 'group';
+    else if (RT.dungeonState.solo && RT.dungeonState.solo.enabled) sel = 'solo';
+    RT.dungeonState.selected = sel;
+
+    // роль
     qa('input[name="dg-role"]', panel).forEach(r => r.checked = (r.value === CFG.role));
-    q('#dg-autocreate', panel).checked = !!CFG.group.autoCreate;
-    q('#dg-autoinvite', panel).checked = !!CFG.group.autoInvite;
-    q('#dg-autoaccept', panel).checked = !!CFG.group.autoAcceptInvite;
-    q('#dg-autodescend', panel).checked = !!CFG.group.autoDescend;
-    q('#dg-solo-relic', panel).checked = !!CFG.group.soloWithRelic;
-    q('#dg-invitelist', panel).value = String(CFG.group.inviteList || '');
-    q('#dg-boosts-enabled', panel).checked = !!CFG.boosts.enabled;
+
+    // соло
+    const soloEnCb = q('#dg-solo-enabled', panel);
+    if (soloEnCb) soloEnCb.checked = !!(RT.dungeonState.solo.enabled);
+    q('#dg-solo-ticket', panel).checked = !!(CFG.tickets && CFG.tickets.autoSolo);
+    q('#dg-solo-runs', panel).value = String(RT.dungeonState.solo.wantRuns || 1);
+
+    // группа
+    const groupEnCb = q('#dg-group-enabled', panel);
+    if (groupEnCb) groupEnCb.checked = !!(RT.dungeonState.group.enabled);
+    q('#dg-group-ticket', panel).checked = !!(CFG.tickets && CFG.tickets.autoGroup);
+    q('#dg-group-relic', panel).checked = !!CFG.group.soloWithRelic;
+    q('#dg-group-runs', panel).value = String(RT.dungeonState.group.wantRuns || 1);
     q('#dg-medkit-off', panel).checked = !!CFG.boosts.disableMedkitPack;
+    q('#dg-autoinvite', panel).checked = !!CFG.group.autoInvite;
+    q('#dg-invitelist', panel).value = String(CFG.group.inviteList || '');
+
+    // волк
+    q('#dg-holiday-enabled', panel).checked = !!(CFG.holiday && CFG.holiday.enabled);
+    q('#dg-holiday-paymed', panel).checked = !!(CFG.holiday && CFG.holiday.payWithMed);
+    q('#dg-holiday-runs', panel).value = String(RT.dungeonState.holiday.wantRuns || 1);
+    if (q('#dg-holiday-wins', panel)) q('#dg-holiday-wins', panel).textContent = String(RT.holidayWins ? (RT.holidayWins.wins ?? RT.holidayWins) : 0);
+    if (q('#dg-holiday-total', panel)) q('#dg-holiday-total', panel).textContent = String(RT.holidayWins && RT.holidayWins.total ? RT.holidayWins.total : 30);
+
+    // общие
     q('#dg-heal-enabled', panel).checked = !!CFG.heal.enabled;
-    if (q('#dg-heal-hp', panel)) {
-      q('#dg-heal-hp', panel).value = String(CFG.heal.hpBelow || 35);
-    }
+    if (q('#dg-heal-hp', panel)) q('#dg-heal-hp', panel).value = String(CFG.heal.hpBelow || 35);
+    q('#dg-speed-enabled', panel).checked = !!(CFG.fights?.speedMode?.enabled);
 
-    // 🔥 НОВЫЕ: быстрый режим
-    if (q('#dg-speed-enabled', panel)) {
-      q('#dg-speed-enabled', panel).checked = !!(CFG.fights?.speedMode?.enabled);
-    }
-
-    if (q('#dg-cycles-enabled', panel)) {
-      q('#dg-cycles-enabled', panel).checked = !!(CFG.cycles && CFG.cycles.enabled);
-      q('#dg-autoexit', panel).checked = !!(CFG.cycles && CFG.cycles.autoExitOnFinish);
-      q('#dg-autoreset', panel).checked = !!(CFG.cycles && CFG.cycles.autoResetCooldown);
-      q('#dg-runs', panel).value = String((CFG.cycles && CFG.cycles.desiredRuns) || 1);
-      renderRuns();
-    }
-    if (q('#dg-ticket-auto-solo', panel)) {
-      q('#dg-ticket-auto-solo', panel).checked = !!(CFG.tickets && CFG.tickets.autoSolo);
-    }
-    if (q('#dg-ticket-auto-group', panel)) {
-      const on = !!(CFG.tickets && CFG.tickets.autoGroup) || !!(CFG.cycles && CFG.cycles.autoResetCooldown);
-      q('#dg-ticket-auto-group', panel).checked = on;
-    }
+    renderRuns();
   }
 
   function renderButtons() {
@@ -11717,6 +13481,31 @@ ${ticketsBlockHtml()}
     setBtnStyle(bStart, isRun);
     setBtnStyle(bPause, isPause);
     setBtnStyle(bStop, isStop);
+
+    // Активный блок подсвечивается по выполняющемуся режиму
+    const ds = RT.dungeonState || {};
+    const DUNGEONS = ['solo', 'group', 'holiday'];
+    const running = DUNGEONS.find(d => ds[d] && ds[d].enabled && !ds[d].paused);
+    const selected = (ds && ds.selected) || 'solo';
+    for (const d of DUNGEONS) {
+      const block = q(`.dg-dungeon-block[data-dungeon="${d}"]`, panel);
+      if (block) {
+        block.classList.remove('active-block');
+        block.classList.remove('selected-block');
+        if (d === running) block.classList.add('active-block');
+        // Подсветка только если режим выбран И включён (Вкл)
+        if (d === selected && ds[d] && ds[d].enabled) block.classList.add('selected-block');
+      }
+    }
+
+    // Иконки: отражаем состояние чекбоксов/радио в .selected
+    qa('.dg-ico-btn', panel).forEach(btn => {
+      const inp = btn.querySelector('input');
+      if (inp) {
+        if (inp.type === 'radio') btn.classList.toggle('selected', inp.checked);
+        else btn.classList.toggle('selected', !!inp.checked);
+      }
+    });
   }
 
   function renderStatus() {
@@ -11734,17 +13523,17 @@ ${ticketsBlockHtml()}
 
   function renderRuns() {
     if (!panel) return;
-    const el = q('#dg-runs-done', panel);
-    if (!el) return;
     RT.cycles = RT.cycles || { runsDone: 0, wantRuns: null, justExited: false };
-    el.textContent = String(RT.cycles.runsDone || 0);
-    const inp = q('#dg-runs', panel);
-    if (inp && (inp.value === '' || inp.value == null)) inp.value = String(CFG.cycles?.desiredRuns || 1);
+    RT.dungeonState = RT.dungeonState || { solo: { enabled: false, paused: false, runsDone: 0, wantRuns: null }, group: { enabled: false, paused: false, runsDone: 0, wantRuns: null }, holiday: { enabled: false, paused: false, runsDone: 0, wantRuns: null } };
   }
 
   function hardNavigate(url) {
     try {
-      if (location.pathname + location.search !== url) location.href = url;
+      if (location.pathname + location.search !== url) {
+        RT.pageLoadUntil = now() + 3000;
+        save(LS.rt, RT);
+        location.href = url;
+      }
     } catch {}
   }
 
@@ -11753,23 +13542,17 @@ ${ticketsBlockHtml()}
     CFG.paused = false;
     save(LS.cfg, CFG);
 
-    // reset runtime spam-guards
-    const keepLogs = RT.logs || [];
-    Object.assign(RT, clone(DEFAULT_RT));
-    RT.logs = keepLogs;
     RT.status = 'RUN';
-    // FIXED: сброс флагов выхода при старте нового цикла
+    RT.persistVersion = HOLIDAY_PERSIST_VERSION;
+    persistHolidayRT(RT, holidayDeps(), 'START');
     RT.americaBossDefeated = false;
     RT.room10RewardTaken = false;
+    RT.navigatedToDungeon = false;
     save(LS.rt, RT);
 
     renderButtons();
     renderStatus();
     log('START — включено. Перехожу на /dungeon/.');
-
-    // только после START начинаем автопереход
-    RT.navigatedToDungeon = false;
-    save(LS.rt, RT);
     ModuleSessionRegistry.restartIntervals('dungeon');
   }
 
@@ -11789,11 +13572,10 @@ ${ticketsBlockHtml()}
     CFG.paused = false;
     save(LS.cfg, CFG);
 
-    const keepLogs = RT.logs || [];
-    Object.assign(RT, clone(DEFAULT_RT));
-    RT.logs = keepLogs;
     RT.status = 'STOP';
-    // FIXED: сброс флагов выхода при остановке
+    resetTransientObjectState(RT);
+    RT.persistVersion = HOLIDAY_PERSIST_VERSION;
+    persistHolidayRT(RT, holidayDeps(), 'STOP');
     RT.americaBossDefeated = false;
     RT.room10RewardTaken = false;
     save(LS.rt, RT);
@@ -11824,19 +13606,18 @@ ${ticketsBlockHtml()}
 
   function renderBoostGrid() {
     if (!panel) return;
-    const grid = q('#dg-boost-grid', panel);
-    if (!grid) return;
+    CFG.boosts = CFG.boosts || { enabled: true, selectedCodes: [], disableMedkitPack: true, confirmMode: 0 };
+    const row = q('#dg-boost-row', panel);
+    if (!row) return;
 
     const selected = new Set(CFG.boosts.selectedCodes || []);
     const available = getAvailableBoostsFromPage();
-
     const fallback = [
-      { code:'move_cd_remover', img:'/@/images/loc/dungeon/boosters/jetpack.png' },
-      { code:'no_fights_as_passed_rooms', img:'/@/images/loc/dungeon/boosters/boots.png' },
-      { code:'weak_npc', img:'/@/images/loc/dungeon/boosters/grenade.png' },
-      { code:'dmg_to_boss', img:'/@/images/loc/dungeon/boosters/protein.png' },
+      { code:'move_cd_remover', img:'/@/images/loc/dungeon/boosters/jetpack.png', title:'Сброс КД хода' },
+      { code:'no_fights_as_passed_rooms', img:'/@/images/loc/dungeon/boosters/boots.png', title:'Бои = пройденные' },
+      { code:'weak_npc', img:'/@/images/loc/dungeon/boosters/grenade.png', title:'Слабые NPC' },
+      { code:'dmg_to_boss', img:'/@/images/loc/dungeon/boosters/protein.png', title:'Урон по боссу' },
     ];
-
     const list = (available.length ? available : fallback)
       .concat(fallback)
       .reduce((acc, b) => {
@@ -11845,46 +13626,27 @@ ${ticketsBlockHtml()}
         acc.push(b);
         return acc;
       }, [])
-      .slice(0, 12);
+      .slice(0, 8);
 
-    grid.innerHTML = '';
+    row.innerHTML = '';
     for (const b of list) {
       const on = selected.has(b.code);
-
-      const card = document.createElement('div');
-      card.title = b.code;
-      card.style = [
-        'border-radius:18px',
-        `border:2px solid ${on ? '#d1945c' : 'rgba(209,148,92,0.22)'}`,
-        `background:${on ? 'rgba(255,236,200,0.92)' : 'rgba(255,250,240,0.35)'}`,
-        'padding:10px',
-        'text-align:center',
-        'cursor:pointer',
-        'position:relative',
-        'user-select:none',
-        'transition:all 0.2s ease',
-        'box-shadow:' + (on ? '0 0 0 3px rgba(209,148,92,0.3), 0 6px 14px rgba(90,60,30,0.16)' : '0 4px 12px rgba(90,60,30,0.08)'),
-        on ? 'opacity:1' : 'opacity:0.78'
-      ].join(';');
-
+      const label = document.createElement('label');
+      label.className = 'dg-ico-btn' + (on ? ' selected' : '');
+      label.title = (b.title || b.code);
+      label.style.cursor = 'pointer';
+      const inp = document.createElement('input');
+      inp.type = 'checkbox';
+      inp.className = 'dg-ico-check';
+      inp.style.display = 'none';
+      inp.checked = on;
       const img = document.createElement('img');
       img.src = b.img || '';
-      img.style = 'width:40px;height:40px;object-fit:contain;filter:drop-shadow(0 2px 10px rgba(0,0,0,0.25));';
-
-      const tick = document.createElement('div');
-      tick.textContent = on ? '✓' : '';
-      tick.style = [
-        'position:absolute','top:4px','right:6px',
-        'width:18px','height:18px','border-radius:50%',
-        'display:flex','align-items:center','justify-content:center',
-        'font-size:11px','font-weight:900',
-        on ? 'background:#d1945c;color:#fffaf3;box-shadow:0 2px 6px rgba(90,60,30,0.25)' : 'background:transparent;color:transparent'
-      ].join(';');
-
-      card.appendChild(img);
-      card.appendChild(tick);
-
-      card.onclick = () => {
+      img.alt = '';
+      label.appendChild(inp);
+      label.appendChild(img);
+      label.onclick = (e) => {
+        e.preventDefault();
         const set = new Set(CFG.boosts.selectedCodes || []);
         if (set.has(b.code)) set.delete(b.code);
         else set.add(b.code);
@@ -11892,8 +13654,7 @@ ${ticketsBlockHtml()}
         save(LS.cfg, CFG);
         renderBoostGrid();
       };
-
-      grid.appendChild(card);
+      row.appendChild(label);
     }
   }
 
@@ -11901,8 +13662,37 @@ ${ticketsBlockHtml()}
    * STRICT POPUPS
    ***********************/
   function closeInfoAlertIfAny() {
-    const alert = q('div.alert.infoalert');
-    if (alert && isVisible(alert)) {
+    return false;
+    const alerts = qa('div.alert, #alertbox, div.alertbox, div[role="alert"], .popup, .modal, .toast, .notification');
+    for (const alert of alerts) {
+      if (!isVisible(alert)) continue;
+      const alertText = lower(alert.textContent || '');
+      const isSackEmpty = /чемодан\s*пуст/i.test(alertText);
+      const alertRoom = roomNumFromRoomId(myRoomIdFromDOM() || RT.lastRoomId);
+      const holidaySackCtx = isHolidaySackRewardContext(RT, alertRoom);
+      if (isSackEmpty && holidaySackCtx) {
+        const hasAttempt = RT.holidayUntieAttempted === true || RT.holidaySackUntied === true;
+        if (!hasAttempt) {
+          console.log('[DG][HOLIDAY][PERSIST] EXIT_BLOCKED closeInfoAlert no-untie-attempt — не закрываю');
+          continue;
+        }
+        const ev = buildHolidayEvidence(alert.textContent, { element: alert });
+        if (ev.valid) {
+          console.log('[DG] праздничная: closeInfoAlertIfAny обнаружил «Чемодан пуст», регистрирую награду перед закрытием');
+          RT.lastAlertText = ev.text;
+          RT.lastAlertAt = now();
+          persistHolidayRT(RT, holidayDeps(), 'ALERT_RECEIVED');
+          if (!markRewardConfirmed('closeInfoAlert', ev)) return false;
+        } else {
+          RT.holidayRewardUnconfirmed = true;
+          RT.holidayRewardFailureReason = ev.reason;
+          persistHolidayRT(RT, holidayDeps(), 'REWARD_NOT_CONFIRMED');
+          diagPersist('REWARD_NOT_CONFIRMED', { reason: ev.reason, flags: holidayFlagSnapshot(RT) });
+          console.log('[DG][HOLIDAY][PERSIST] EXIT_BLOCKED closeInfoAlert invalid reason=' + ev.reason);
+          return false;
+        }
+      }
+      // Закрываем информационное окно только после обработки праздничного контекста.
       const ok = qa('a.f, button.button, .button a.f, span.f', alert).find(el => {
         const t = lower(el.textContent || '');
         return t === 'ok' || t === 'ок' || t === 'да' || t === 'закрыть';
@@ -11939,6 +13729,15 @@ ${ticketsBlockHtml()}
           log('room-10: босс "Человек Америка" побежден!');
           save(LS.rt, RT);
         }
+      }
+      // праздничная подземка: победа над Волком (room-15).
+      // Волк — единственный босс, начатый в room-15; победа фиксируем по факту боя.
+      const wolfV = wolfVictoryInDOM();
+      const wolfBossStarted = !!(RT.bossRooms && RT.bossRooms[15] && RT.bossRooms[15].bossStarted);
+      const wolfContext = RT.holiday || wolfBossStarted;
+      const wolfLastRoom = RT.lastRoomId ? roomNumFromRoomId(RT.lastRoomId) : null;
+      if (wolfV.defeated && wolfContext && RT.bossBattleConfirmed === true && (wolfLastRoom === 15 || wolfBossStarted)) {
+        markWolfDefeated('fight');
       }
       try { btn.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window})); } catch(e){}
       try { btn.click(); } catch(e){}
@@ -12523,7 +14322,13 @@ ${ticketsBlockHtml()}
   function ensureMedkitUnchecked() {
     if (!CFG.boosts.disableMedkitPack) return false;
     const cb = q('#medkit_checkbox');
-    if (cb && cb.checked) { cb.click(); return true; }
+    if (cb && cb.checked) {
+      try { cb.removeAttribute('checked'); } catch (e) {}
+      try { cb.checked = false; } catch (e) {}
+      try { cb.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+      try { cb.dispatchEvent(new Event('click', { bubbles: true })); } catch (e) {}
+      return true;
+    }
     return false;
   }
 
@@ -12562,13 +14367,14 @@ ${ticketsBlockHtml()}
       return false;
     }
 
+    log('BOOSTS: модалка обнаружена, selecting...');
     RT.status = 'BOOSTS';
     save(LS.rt, RT);
     renderStatus();
     renderBoostGrid();
 
     if (!CFG.boosts.enabled) return true;
-    if (now() - RT.lastBoostClickAt < Math.max(GLOBAL_GAP_MS, 900)) return true;
+    if (now() - RT.lastBoostClickAt < Math.max(GLOBAL_GAP_MS, 1500)) return true;
 
     const codes = (CFG.boosts.selectedCodes || []).filter(Boolean);
     for (const c of codes) {
@@ -12838,9 +14644,19 @@ ${ticketsBlockHtml()}
 
   function scheduleReload(reason) {
     RT.pendingReload = RT.pendingReload || { active: false, reason: '', at: 0 };
+    const now2 = now();
+    // Защита от быстрых повторных перезагрузок (минимум 15 секунд)
+    if (RT.lastReloadAt && now2 - RT.lastReloadAt < 15000) {
+      RT.status = 'Праздничная: жду после перезагрузки...';
+      save(LS.rt, RT);
+      renderStatus();
+      return;
+    }
+    RT.lastReloadAt = now2;
+    RT.pageLoadUntil = now2 + 3000;
     RT.pendingReload.active = true;
     RT.pendingReload.reason = reason || 'reload';
-    RT.pendingReload.at = now();
+    RT.pendingReload.at = now2;
     save(LS.rt, RT);
     setTimeout(() => { try { location.reload(); } catch(e){} }, 650);
   }
@@ -12985,6 +14801,8 @@ ${ticketsBlockHtml()}
   function goToRoomNum(num) {
     if (num == null) return false;
     const uw = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
+    // Сбрасываем флаг активного запроса, чтобы навигация не блокировалась
+    try { if (uw.Dungeon) uw.Dungeon.activeRequest = false; } catch (e) {}
     markAction();
     if (uw.DungeonViewer?.tryToGoToRoom) {
       try {
@@ -13008,6 +14826,19 @@ ${ticketsBlockHtml()}
   /***********************
    * INSIDE: OBJECTS (FIXED6 — lock to avoid уход до раскрытия)
    ***********************/
+  const OBJECT_TRACE = (() => {
+    try {
+      if (typeof location !== 'undefined' && location.search && new URLSearchParams(location.search).get('dgObjectTrace') === '0') return false;
+      if (typeof localStorage !== 'undefined' && localStorage.getItem('dgObjectTrace') === '0') return false;
+      return true;
+    } catch (e) { return true; }
+  })();
+
+  function objectTrace(...args) {
+    if (!OBJECT_TRACE) return;
+    console.log('[DG-OBJECT-TRACE]', ...args);
+  }
+
   function objectKey(roomNum, objEl) {
     if (!objEl) return `room-${roomNum}-unknown`;
     const id = objEl.id || objEl.getAttribute?.('id') || '';
@@ -13030,6 +14861,7 @@ ${ticketsBlockHtml()}
     const isExit = code === 'exit';
     const isBoss = code && code.startsWith('boss');
     const isBox = code && code.startsWith('box');
+    const isTree = code === 'tree';
 
     // fallback (редко): если нет кода, проверяем по src/text
     if (!code) {
@@ -13039,10 +14871,11 @@ ${ticketsBlockHtml()}
       const ex = src.includes('exit') || txt.includes('аварийн') || txt.includes('выход');
       const bs = src.includes('boss') || txt.includes('босс') || txt.includes('метрош');
       const bx = src.includes('box') || txt.includes('сокров') || txt.includes('сундук') || txt.includes('награ');
-      return med || ex || bs || bx;
+      const tr = src.includes('tree') || txt.includes('елка') || txt.includes('ёлка') || txt.includes('снежин');
+      return med || ex || bs || bx || tr;
     }
 
-    return isMed || isExit || isBoss || isBox;
+    return isMed || isExit || isBoss || isBox || isTree;
   }
 
   function isRewardObjectVisible() {
@@ -13101,6 +14934,337 @@ ${ticketsBlockHtml()}
     return true; // все условия выполнены: room-10, босс побежден, награда получена
   }
 
+  // ---------- Праздничная Подземка «Злой Волк»: строгий алгоритм завершения ----------
+  // Объект «Мешок подарков» в room-15: #room-15-object-0, img data-code="box6", id #room-15-55111
+  function holidaySackEl() {
+    const byId = q('#room-15-object-0');
+    if (byId) return byId;
+    const scope = q('.objects-container.current-room') || q('.current-room.objects-container') || q('.current-room') || document;
+    const found = qa('.room-object', scope).find(o => {
+      const img = q('img', o) || q('.anim-obj-wrapper img', o);
+      const code = String((img && (img.dataset?.code || img.getAttribute?.('data-code'))) || '').toLowerCase();
+      const txt = lower(o.textContent || '');
+      return code === 'box6' || txt.includes('мешок подарков') || txt.includes('развязать мешок');
+    });
+    return found || null;
+  }
+
+   function holidayUntieBtn(sack) {
+     if (!sack) return null;
+     // Ищем кнопку «Развязать мешок» сначала в sack, затем во всём документе
+     // (кнопка может быть в alert/модальном окне после клика по мешку).
+     const scopes = [sack, document];
+     for (const scope of scopes) {
+        const candidates = qa('div.f, .button .f, .button, a.f, button, span', scope);
+       const hasUntieOnclick = (el) => {
+         const oc = String(el.getAttribute?.('onclick') || '');
+         return oc.includes('Dungeon.useObject(15, 0)') || oc.includes('useObject(15');
+       };
+       const actionable = candidates.find(hasUntieOnclick);
+       if (actionable) return actionable;
+       const textEl = candidates.find(el => {
+         const txt = lower(el.textContent || '');
+         return txt.includes('развязать мешок') || txt.includes('развязать');
+       });
+       if (textEl) {
+         const descendant = qa('div.f, .button .f, .button, a.f, button, span', textEl)
+           .find(hasUntieOnclick);
+         return descendant || textEl;
+       }
+     }
+     return null;
+   }
+
+  // Единственный разрешённый гейт выхода из праздничной Подземки.
+  function holidayExitAllowed() {
+    const result = checkHolidayExit(RT);
+    diagPersist(result.allowed ? 'EXIT_ALLOWED' : 'EXIT_BLOCKED', {
+      reasons: result.reasons,
+      flags: holidayFlagSnapshot(RT),
+    });
+    return result.allowed;
+  }
+
+// Единственный источник определения победы над Волком по DOM.
+// Возвращает { defeated, active } и не меняет состояние — вызывающий решает, применять ли флаг.
+function wolfVictoryInDOM() {
+  const bossObj = qa('.room-object').find(o => {
+    const img = q('img', o) || q('.anim-obj-wrapper img', o);
+    const c = String((img && (img.dataset?.code || img.getAttribute?.('data-code'))) || '').toLowerCase();
+    return c.startsWith('boss');
+  });
+  const onFightPage = P.fight();
+  const fightBtn = q('button[onclick*="groupFightMakeStep"], input[name*="attack"]');
+  const fightActive = onFightPage || (fightBtn && isVisible(fightBtn));
+  if (fightActive) return { defeated: false, active: true };
+  if (bossObj) return { defeated: false, active: false };
+  const bodyTxt = lower(document.body?.textContent || '');
+  const victoryTxt = bodyTxt.includes('победа') || bodyTxt.includes('победил') ||
+    bodyTxt.includes('убит') || bodyTxt.includes('побежден') || bodyTxt.includes('уничтожен');
+  const wolfMention = bodyTxt.includes('волк');
+  return { defeated: victoryTxt && wolfMention, active: false };
+}
+
+// Отмечает победу над Волком только по факту боя/исчезновения босса после начала боя.
+function markWolfDefeated(reason) {
+    if (RT.wolfDefeated) return;
+    // Победа над Волком устанавливается только после подтверждённого начала боя в этом цикле.
+    if (RT.bossBattleConfirmed !== true) return;
+    RT.wolfDefeated = true;
+    syncHolidayStage(RT);
+    persistHolidayRT(RT, holidayDeps(), 'WOLF_DEFEATED');
+    diagPersist('WOLF_DEFEATED', { flags: holidayFlagSnapshot(RT) });
+    log('room-15: Волк побежден (' + (reason || 'fight') + ')');
+  }
+
+  function buildHolidayEvidence(text, extra) {
+    const t = String(text || '');
+    const matched = /чемодан\s*пуст|все\s+правильно/i.test(t);
+    const clickAt = RT.holidayUntieLastAt || 0;
+    const ageMs = clickAt ? now() - clickAt : Infinity;
+    const anchor = RT.holidayUntieAnchor || {};
+    let reason = '';
+    if (!matched) reason = 'unsupported-text';
+    else if (RT.holidayUntieAttempted !== true) reason = 'no-untie-attempt';
+    else if (RT.holidaySackDetected !== true) reason = 'sack-not-detected';
+    else if (anchor.room !== undefined && anchor.room !== 15) reason = 'wrong-room';
+    else if (ageMs < 0 || ageMs > 20000) reason = 'stale-untie-attempt';
+    else if (RT.holidayRewardConfirmed === true) reason = 'already-confirmed';
+    const valid = reason === '';
+    return Object.assign({
+      valid,
+      reason: reason || 'sack-untie-alert',
+      text: t.slice(0, 200),
+      ageMs,
+      room: 15,
+      kind: 'sack-untie-alert',
+    }, extra || {});
+  }
+
+  function holidayRewardEvidence() {
+    const nodes = qa('div.alert, #alertbox, div.alertbox, div[role="alert"], .popup, .modal, .toast, .notification');
+    for (const a of nodes) {
+      if (!isVisible(a)) continue;
+      const t = lower(a.textContent || '');
+      if (!/чемодан\s*пуст|все\s+правильно/i.test(t)) continue;
+      return buildHolidayEvidence(t, { element: a });
+    }
+    return null;
+  }
+
+  // Отмечает подтверждённую награду. Вызывать ТОЛЬКО с доказательством от игры.
+  // Без доказательства награда не подтверждается и выход блокируется.
+  function markRewardConfirmed(reason, evidence) {
+    if (RT.holidayRewardConfirmed === true) return true;
+    const ev = evidence && typeof evidence === 'object' ? evidence : null;
+    const finalEv = ev && ev.valid !== undefined ? ev : (RT.holidayUntieAttempted === true ? buildHolidayEvidence(reason, {}) : { valid: false, reason: 'missing-evidence' });
+    const ok = confirmHolidayReward(RT, holidayDeps(), finalEv);
+    if (ok) diagPersist('REWARD_CONFIRMED', { reason: reason || finalEv.reason, flags: holidayFlagSnapshot(RT) });
+    else diagPersist('REWARD_NOT_CONFIRMED', { reason: finalEv.reason || 'invalid-evidence', flags: holidayFlagSnapshot(RT) });
+    return ok;
+  }
+
+  // Праздничная Подземка: выход только после победы над Волком и подтверждённой награды из мешка.
+  function detectHolidayFinish() {
+    try {
+      const myRoomId = myRoomIdFromDOM() || RT.lastRoomId || null;
+      const curNum = roomNumFromRoomId(myRoomId);
+      const inRoom15 = (curNum === 15) || (RT.lastRoomId && roomNumFromRoomId(RT.lastRoomId) === 15);
+      if (!inRoom15) {
+        console.log('[DG] праздничная: detectHolidayFinish не в комнате 15, curNum=' + curNum);
+        return false;
+      }
+
+      // Явное подтверждение награды от игры (алерт/попап/тост).
+      // Только после инициации «Развязать мешок»: до этого любые алерты (например, опыт за бой) не считаются наградой.
+      if (RT.holidayUntieAttempted || RT.holidaySackUntied) {
+        // Сверка состояния при зацикливании в ожидании награды (LATE_START_RECOVERY).
+        // Если скрипт запущен уже внутри Подземки,.persistence может содержать
+        // неполное состояние (untieAttempted=true, wolfDefeated=false, sackDetected=false).
+        if (!RT.wolfDefeated && !RT.holidayRewardConfirmed) {
+          const rec = reconcileHolidayState(RT, 15);
+          if (rec.reconciled && rec.action === 'exit') {
+            console.log('[DG] праздничная: detectHolidayFinish -> true (реконциляция награды)');
+            return true;
+          }
+          if (rec.blocked) {
+            console.log('[DG] праздничная: detectHolidayFinish -> false (заблокировано)');
+            return false;
+          }
+          if (rec.reconciled && (rec.action === 'process-sack' || rec.action === 'wait-untie')) {
+            console.log('[DG] праздничная: detectHolidayFinish -> false (мешок ещё обрабатывается)');
+            return false;
+          }
+          if (rec.reconciled && rec.action === 'detect-wolf') {
+            // Волк определён через DOM — продолжаем проверку exit gate
+            objectTrace('detectHolidayFinish reconcile detect-wolf room=15');
+          }
+        }
+
+        const ev = holidayRewardEvidence();
+        if (ev) {
+          if (ev.valid) {
+            markRewardConfirmed('alert-visible', ev);
+          } else {
+            RT.holidayRewardUnconfirmed = true;
+            RT.holidayRewardFailureReason = ev.reason;
+            persistHolidayRT(RT, holidayDeps(), 'REWARD_NOT_CONFIRMED');
+            diagPersist('REWARD_NOT_CONFIRMED', { reason: ev.reason, flags: holidayFlagSnapshot(RT) });
+          }
+        }
+      }
+
+      // СТРОГО: выход только если Волк побеждён И награда подтверждена игрой.
+      // Победа над Волком сама по себе не завершает Подземку.
+      if (!holidayExitAllowed()) {
+        if (RT.holidaySackUntied && !RT.holidayRewardConfirmed) {
+          log('праздничная: ждём подтверждения награды из мешка (не выходим)');
+        }
+        console.log('[DG] праздничная: detectHolidayFinish -> false (не выполнен гейт выхода)');
+        return false;
+      }
+      console.log('[DG] праздничная: detectHolidayFinish -> true (гейт выхода пройден)');
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // Открыт ли какой-либо алерт (например, окно награды "Все правильно сделал!") —
+  // выход из подземки откладываем, пока алерт не закрыт кнопкой OK.
+  function hasVisibleAlert() {
+    return !!qa('#alertbox, div.alert, div.alertbox, div.alert.infoalert').find(el => isVisible(el));
+  }
+
+// Выход из праздничной подземки после победы над Волком и получения награды.
+// Возвращает true, если совершил действие (или ждём подтверждения).
+  function beginHolidayExit() {
+    RT.holidayExitInitiated = true;
+    RT.exitInitiated = now();
+    RT.holidayExitRequestedAt = RT.exitInitiated;
+    syncHolidayStage(RT);
+    persistHolidayRT(RT, holidayDeps(), 'EXIT_INITIATED');
+    diagPersist('EXIT_INITIATED', { flags: holidayFlagSnapshot(RT) });
+  }
+
+  function holidayExitTick() {
+    console.log('[DG] праздничная: holidayExitTick() вход wolfDefeated=' + RT.wolfDefeated + ' sackDetected=' + RT.holidaySackDetected + ' sackUntied=' + RT.holidaySackUntied + ' rewardConfirmed=' + RT.holidayRewardConfirmed + ' rewardTaken=' + RT.holidayRewardTaken);
+
+    if (!canAction(900)) return true;
+
+    // ЕДИНЫЙ ГЕЙТ: без подтверждённой награды из мешка выход запрещён,
+    // даже если Волк побеждён или уже инициировали выход.
+    if (!holidayExitAllowed()) {
+      RT.status = 'Волк: выход запрещён — награда из мешка не подтверждена';
+      save(LS.rt, RT);
+      renderStatus();
+      return false;
+    }
+
+    // 1) Подтверждение "Вы уверены?" — жмём "Выйти"
+    const confirmAlert = qa('div.alert, #alertbox, div.alertbox, div[role="alert"], .popup, .modal').find(a => isVisible(a) && /вы уверены\?/i.test(a.textContent || ''));
+    if (confirmAlert) {
+      const btn = qa('button.button, a.f, .button a.f, .actions button', confirmAlert).find(b => isVisible(b) && lower(b.textContent).includes('выйти'));
+      if (btn) {
+        btn.click();
+        markAction();
+        // Флаги НЕ сбрасываем и спуск НЕ засчитываем здесь: цикл считается завершённым
+        // только после фактического покидания Подземки (finalizeHolidayExit из tick()).
+        log('праздничная: подтвердил выход — жду фактического покидания Подземки');
+        beginHolidayExit();
+        // Страховка: если игра сама не перенаправила, возвращаемся в лобби
+        setTimeout(() => {
+          if (!RT.holidayExitInitiated) return;
+          if (P.inside()) { try { hardNavigate('/dungeon/'); } catch (e) {} }
+        }, 1500);
+        return true;
+      }
+      return true;
+    }
+
+    // Если уже инициировали выход — ждём перехода в лобби, не кликаем повторно
+    if (RT.exitInitiated && now() - RT.exitInitiated < 3000) {
+      RT.status = 'Праздничная: выход в лобби...';
+      save(LS.rt, RT);
+      renderStatus();
+      return true;
+    }
+
+    // Если висит алерт подтверждения награды — закрываем его, чтобы стал доступен «Выйти».
+    // Не закрываем и не кликаем выход мимо модалки, если закрыть её не удалось.
+    const rewardAlert = qa('div.alert, #alertbox, div.alertbox, div[role="alert"], .popup, .modal, .toast, .notification')
+      .find(el => isVisible(el) && /наград|reward|получено|успешно|поздравля|все\s+правильно|чемодан\s*пуст/i.test(el.textContent || ''));
+    if (rewardAlert) {
+      const okBtn = qa('a.f, button, .button a.f, .actions a.f, .actions button', rewardAlert)
+        .find(b => isVisible(b) && /^(ок|ok|закрыть|да|понятно|принять|далее)$/i.test(lower(b.textContent).trim()));
+      if (okBtn) {
+        okBtn.click(); markAction();
+        log('праздничная: закрыл алерт награды');
+        return true;
+      }
+      const cc = q('.close-cross', rewardAlert) || q('.close', rewardAlert);
+      if (cc && isVisible(cc)) {
+        cc.click(); markAction();
+        log('праздничная: закрыл алерт награды (крестик)');
+        return true;
+      }
+      RT.status = 'Волк: ждём закрытия алерта награды (выход запрещён)';
+      save(LS.rt, RT);
+      renderStatus();
+      return false;
+    }
+
+    // 2) Ссылка "Выйти"
+    const exitLink = qa('.dungeon-timer-text-exit-underline, .dungeon-timer-text-exit, .dungeon-timer-text a, span.dungeon-timer-text-exit-underline').find(el => isVisible(el))
+      || qa('span, a, div').find(el => isVisible(el) && /выйти/i.test(el.textContent || '') && el.classList?.contains('exit'));
+    if (exitLink && isVisible(exitLink)) {
+      try { exitLink.click(); } catch (e) {}
+      markAction();
+      beginHolidayExit();
+      log('праздничная: нажал "Выйти"');
+      return true;
+    }
+
+    // 2b) Fallback: любой видимый элемент с текстом "Выйти"
+    const anyExit = qa('span, a, div, button').find(el => isVisible(el) && /^выйти$/i.test((el.textContent || '').trim()));
+    if (anyExit) {
+      try { anyExit.click(); } catch (e) {}
+      markAction();
+      beginHolidayExit();
+      log('праздничная: нажал "Выйти" (fallback)');
+      return true;
+    }
+
+    // 3) Таймер-блок (onclick="Dungeon.leave()")
+    const timer = q('.dungeon-timer');
+    if (timer && isVisible(timer)) {
+      try { timer.click(); } catch (e) {}
+      markAction();
+      beginHolidayExit();
+      log('праздничная: нажал таймер (Выйти)');
+      return true;
+    }
+
+    return false;
+  }
+
+  // Фактическое покидание Подземки подтверждено (вызывается из tick(), когда
+  // holidayExitInitiated=true и персонаж уже вне /dungeon/inside/).
+  // Только здесь спуск засчитывается и флаги сбрасываются для нового цикла.
+  function finalizeHolidayExit() {
+    if (!RT.holidayExitInitiated) return false;
+    const result = finalizeHolidayCycle(RT, holidayDeps(), P.inside() === true);
+    if (result.finalized) {
+      diagPersist('EXIT_VERIFIED', { flags: holidayFlagSnapshot(RT) });
+      try { Utils.sendTelegram('🎄 <b>Подземка (Волк):</b> спуск завершён. Всего: ' + RT.holidayRuns); } catch (e) {}
+      renderRuns();
+      return true;
+    }
+    diagPersist('EXIT_BLOCKED', { reason: result.reason, flags: holidayFlagSnapshot(RT) });
+    RT.status = 'Волк: выход запрещён — ' + result.reason;
+    persistHolidayRT(RT, holidayDeps(), 'EXIT_BLOCKED');
+    renderStatus();
+    return false;
+  }
+
   function clickUseObjectIfOpen(roomNum) {
 
   // Normalize roomNum when not provided — try best-effort to avoid missed first-object clicks
@@ -13114,6 +15278,13 @@ ${ticketsBlockHtml()}
     } catch (e) {}
   }
 
+  objectTrace('clickUseObjectIfOpen enter room=' + roomNum +
+    ' flowActive=' + !!(RT.objectFlow && RT.objectFlow.active) +
+    ' flowKey=' + (RT.objectFlow && RT.objectFlow.key) +
+    ' flowHandled=' + !!(RT.objectFlow && RT.objectFlow.key && RT.handledObjects && RT.handledObjects[RT.objectFlow.key]) +
+    ' handledKeys=' + Object.keys(RT.handledObjects || {}).length +
+    ' lockUntil=' + (RT.objectLockUntil || 0));
+
   // helper: find ACTION button inside any opened panel
   const findActionBtn = (scope) => {
     if (!scope) return null;
@@ -13125,7 +15296,7 @@ ${ticketsBlockHtml()}
     });
     if (byOnclick) return byOnclick;
 
-    const goodWords = ['в бой','забрать','получить','взять','активир','открыть','атаковать','начать','использовать','аптеч','медик'];
+    const goodWords = ['в бой','забрать','получить','взять','активир','открыть','атаковать','начать','использовать','аптеч','медик','собрать','развязать','мосвар'];
     const byText = nodes.find(el => {
       const t = lower(el.textContent || '');
       if (!t) return false;
@@ -13153,12 +15324,18 @@ ${ticketsBlockHtml()}
     .find(el => isVisible(el));
 
   // If we are in object-flow, handle closing/finalizing FIRST
-  if (RT.objectFlow && RT.objectFlow.active) {
+  if (RT.objectFlow && RT.objectFlow.active && !RT.handledObjects[RT.objectFlow.key]) {
     const key = RT.objectFlow.key;
     const gp = (globalPanel && isVisible(globalPanel)) ? globalPanel : null;
+    objectTrace('clickUseObjectIfOpen flow room=' + roomNum + ' flowKey=' + key +
+      ' gp=' + !!gp + ' opened=' + !!opened +
+      ' startedAt=' + (RT.objectFlow.startedAt || 0) +
+      ' okClickedAt=' + (RT.objectFlow.okClickedAt || 0));
 
     // If an OK/close exists — click it (once per gap)
     const ok = (gp ? findOkBtn(gp) : null) || (opened ? findOkBtn(opened) : null);
+    objectTrace('clickUseObjectIfOpen flow okFound room=' + roomNum + ' flowKey=' + key +
+      ' ok=' + !!ok + ' canAction600=' + canAction(600));
     if (ok && canAction(600)) {
       try { ok.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window})); } catch(e){}
       try { ok.click(); } catch(e){}
@@ -13175,6 +15352,9 @@ ${ticketsBlockHtml()}
     const okElapsed = RT.objectFlow.okClickedAt ? (now() - RT.objectFlow.okClickedAt) : 0;
 
     const stillAnyOpen = (gp && isVisible(gp)) || (opened && isVisible(opened));
+    objectTrace('clickUseObjectIfOpen flow stillOpen room=' + roomNum + ' flowKey=' + key +
+      ' stillAnyOpen=' + !!stillAnyOpen + ' okClickedAt=' + (RT.objectFlow.okClickedAt || 0) +
+      ' elapsed=' + elapsed + ' okElapsed=' + okElapsed);
     if (stillAnyOpen && RT.objectFlow.okClickedAt && okElapsed > 1600) {
       // try close-cross first
       const cc = (gp ? q('.close-cross', gp) : null) || (opened ? q('.close-cross', opened) : null);
@@ -13206,6 +15386,7 @@ ${ticketsBlockHtml()}
 
     // If nothing open anymore — finalize
     if (!stillAnyOpen) {
+      objectTrace('clickUseObjectIfOpen flow finalize room=' + roomNum + ' flowKey=' + key);
       RT.handledObjects[key] = true;
       // FIXED: проверяем, была ли это награда в room-10
       const objRoom = RT.objectFlow.room;
@@ -13217,6 +15398,20 @@ ${ticketsBlockHtml()}
           RT.room10RewardTaken = true;
           log('room-10: награда получена (объект закрыт)');
           save(LS.rt, RT);
+        }
+      }
+      // праздничная подземка: мешок подарков (box6) в room-15.
+      // Закрытие блока НЕ подтверждает награду — фиксируем только инициацию действия.
+      // Подтверждение награды (holidaySackUntied/holidayRewardConfirmed) ставится
+      // только по явному сигналу игры в markRewardConfirmed().
+      const isRoom15 = (objRoom === 15) || (RT.lastRoomId && roomNumFromRoomId(RT.lastRoomId) === 15);
+      if (isRoom15 && RT.wolfDefeated && !RT.holidayRewardConfirmed && (RT.holiday || RT.holidayUntieAttempted || RT.holidaySackUntied)) {
+        const objCode = (RT.objectFlow.code || '').toLowerCase();
+        const objBtnText = (RT.objectFlow.btnText || '').toLowerCase();
+        if (objCode.startsWith('box') || objBtnText.includes('развязать') || objBtnText.includes('мешок') || objCode.includes('6')) {
+          RT.holidaySackDetected = true;
+          log('праздничная: объект room-15 закрыт через object-flow — мешок обнаружен, развязка/награда не подтверждены');
+          persistHolidayRT(RT, holidayDeps(), 'SACK_DETECTED');
         }
       }
       RT.objectFlow.active = false;
@@ -13233,14 +15428,15 @@ ${ticketsBlockHtml()}
     }
 
     // Safety: if we are stuck with open panel for too long — single reload
-    if (elapsed > 12000 && !RT.objectFlow.reloaded) {
+    if (elapsed > 12000 && !RT.objectFlow.reloaded && !(RT.holiday === true)) {
       RT.objectFlow.reloaded = true;
       save(LS.rt, RT);
       log('объект: stuck>12s → RELOAD (1 раз)');
+      RT.pageLoadUntil = now() + 3000;
+      save(LS.rt, RT);
       setTimeout(() => location.reload(), 300);
       return true;
     }
-
     // keep lock while flow active
     RT.objectLockUntil = now() + 1100;
     save(LS.rt, RT);
@@ -13249,6 +15445,8 @@ ${ticketsBlockHtml()}
 
   // If a global panel is open (but no active flow yet) — prefer ACTION click and start flow
   if (globalPanel && isVisible(globalPanel)) {
+    objectTrace('clickUseObjectIfOpen globalPanel room=' + roomNum +
+      ' panelText=' + lower(globalPanel.textContent || '').slice(0, 120));
     // detect if this panel is boss-related (by text or by action word)
     const gtxt = lower(globalPanel.textContent || '');
     const looksLikeBossPanel = gtxt.includes('босс') || gtxt.includes('boss') || gtxt.includes('в бой') || gtxt.includes('в бой');
@@ -13278,7 +15476,9 @@ ${ticketsBlockHtml()}
       }
     }
 
-    if (btn && canAction(600)) {
+      if (btn && canAction(600)) {
+      objectTrace('clickUseObjectIfOpen globalAction room=' + roomNum + ' btn=' + btn.tagName +
+        ' text=' + lower(btn.textContent || '').slice(0, 80) + ' key=' + (RT.objectLastKey || `room-${roomNum}-global`));
       try { btn.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window})); } catch(e){}
       try { btn.click(); } catch(e){}
 
@@ -13300,13 +15500,20 @@ ${ticketsBlockHtml()}
     // otherwise wait for render
     RT.objectLockUntil = now() + 900;
     save(LS.rt, RT);
+    objectTrace('clickUseObjectIfOpen globalWait room=' + roomNum + ' btn=' + !!btn + ' canAction600=' + canAction(600));
     return true;
   }
 
-  if (!opened) return false;
+  if (!opened) {
+    objectTrace('clickUseObjectIfOpen noOpened room=' + roomNum + ' globalPanel=' + !!globalPanel);
+    return false;
+  }
 
   const obj = opened.closest('.room-object') || opened.closest('[id*="object-"]');
-  if (!obj) return false;
+  if (!obj) {
+    objectTrace('clickUseObjectIfOpen openedButNoObj room=' + roomNum);
+    return false;
+  }
 
   const key = objectKey(roomNum, obj);
 
@@ -13317,6 +15524,7 @@ ${ticketsBlockHtml()}
 
   // already handled: just try close if needed
   if (RT.handledObjects[key]) {
+    objectTrace('clickUseObjectIfOpen handled room=' + roomNum + ' key=' + key);
     const ok2 = findOkBtn(opened) || q('.close-cross', opened);
     if (ok2 && canAction(600)) {
       try { ok2.click(); } catch(e){}
@@ -13331,6 +15539,10 @@ ${ticketsBlockHtml()}
 
   // ACTION inside opened block
   const btn = findActionBtn(opened);
+  objectTrace('clickUseObjectIfOpen opened room=' + roomNum + ' key=' + key +
+    ' code=' + openedCode + ' btnFound=' + !!btn +
+    ' handled=' + !!RT.handledObjects[key] +
+    ' text=' + lower(opened.textContent || '').slice(0, 120));
   if (!btn) {
     // block opened but button not yet ready
     RT.objectLockUntil = now() + 1100;
@@ -13381,6 +15593,9 @@ ${ticketsBlockHtml()}
 
   if (!canAction(600)) return true;
 
+  objectTrace('clickUseObjectIfOpen clickAction room=' + roomNum + ' key=' + key +
+    ' code=' + openedCode + ' btn=' + btn.tagName +
+    ' text=' + lower(btn.textContent || '').slice(0, 80));
   try { btn.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window})); } catch(e){}
   try { btn.click(); } catch(e){}
 
@@ -13397,10 +15612,11 @@ ${ticketsBlockHtml()}
       RT.activatedExits = RT.activatedExits || {};
       RT.activatedExits[roomNum] = true;
     }
-    if (code2 && code2.startsWith('boss') && (btnText.includes('в бой') || btnText.includes('бой'))) {
+    if (code2 && code2.startsWith('boss') && (btnText.includes('в бой') || btnText.includes('бой') || btnText.includes('мосвар') || (roomNum === 15 && RT.holiday))) {
       RT.bossRooms = RT.bossRooms || {};
-      RT.bossRooms[roomNum] = RT.bossRooms[roomNum] || { bossStarted: true, boxTaken: false };
+      RT.bossRooms[roomNum] = RT.bossRooms[roomNum] || { bossStarted: true, boxTaken: false, cycleId: RT.holidayCycleId };
       RT.bossRooms[roomNum].bossStarted = true;
+      RT.bossRooms[roomNum].cycleId = RT.holidayCycleId;
       // FIXED: проверяем имя босса в room-10
       if (roomNum === 10) {
         const bossText = lower(obj.textContent || opened.textContent || '');
@@ -13411,7 +15627,7 @@ ${ticketsBlockHtml()}
         }
       }
     }
-    if (code2 && code2.startsWith('box') && (btnText.includes('взять') || btnText.includes('забрать') || btnText.includes('открыть') || btnText.includes('получ'))) {
+    if (code2 && code2.startsWith('box') && (btnText.includes('взять') || btnText.includes('забрать') || btnText.includes('открыть') || btnText.includes('получ') || btnText.includes('развязать'))) {
       RT.bossRooms = RT.bossRooms || {};
       RT.bossRooms[roomNum] = RT.bossRooms[roomNum] || { bossStarted: false, boxTaken: false };
       RT.bossRooms[roomNum].boxTaken = true;
@@ -13481,6 +15697,9 @@ ${ticketsBlockHtml()}
   save(LS.rt, RT);
   markAction();
   trackSpam(`OBJ:${roomNum}:${key}:${RT.objectFlow.btnText}`);
+  objectTrace('clickUseObjectIfOpen flowStarted room=' + roomNum + ' key=' + key +
+    ' code=' + (code2 || '') + ' btnText=' + (RT.objectFlow.btnText || '') +
+    ' lockUntil=' + RT.objectLockUntil);
   return true;
 }
 
@@ -13495,10 +15714,23 @@ ${ticketsBlockHtml()}
     const candidates = [];
     const hp = getHpPercent();
 
+    objectTrace('openNextTargetObject enter room=' + roomNum +
+      ' objs=' + objs.length +
+      ' handledKeys=' + Object.keys(RT.handledObjects || {}).length +
+      ' flowActive=' + !!(RT.objectFlow && RT.objectFlow.active) +
+      ' flowKey=' + (RT.objectFlow && RT.objectFlow.key) +
+      ' lockUntil=' + (RT.objectLockUntil || 0) +
+      ' role=' + CFG.role + ' hp=' + hp);
+
+    const traceSkip = (obj, key, reason) => objectTrace('openNextTargetObject skip room=' + roomNum +
+      ' key=' + key + ' reason=' + reason +
+      ' id=' + (obj.id || '') +
+      ' text=' + lower(obj.textContent || '').slice(0, 80));
+
     for (const obj of objs) {
       const key = objectKey(roomNum, obj);
-      if (RT.handledObjects[key]) continue;
-      if (RT.objectFlow && RT.objectFlow.active && RT.objectFlow.key === key && RT.objectFlow.room === roomNum) continue;
+      if (RT.handledObjects[key]) { traceSkip(obj, key, 'handled'); continue; }
+      if (RT.objectFlow && RT.objectFlow.active && RT.objectFlow.key === key && RT.objectFlow.room === roomNum) { traceSkip(obj, key, 'objectFlowActive'); continue; }
 
       const hidden = q('.info-hidden', obj);
       const opened = hidden && isVisible(hidden);
@@ -13519,22 +15751,26 @@ ${ticketsBlockHtml()}
                        objText.includes('медицинская комната') ||
                        objText.includes('аптеч');
 
-      if (code && code.startsWith('booster')) continue;
-      if (code === 'exit' && exitDone) continue;
+      if (code && code.startsWith('booster')) { traceSkip(obj, key, 'booster'); continue; }
+      if (code === 'exit' && exitDone) { traceSkip(obj, key, 'exitAlreadyDone'); continue; }
 
       let prio = 999;
       // FIXED17: используем isMedkit для определения типа объекта
       if (code && code.startsWith('boss')) {
-        if (CFG.role !== 'LEADER') continue;
+        if (CFG.role !== 'LEADER') { traceSkip(obj, key, 'bossTail'); continue; }
         if (!state.bossStarted && !bossSyncReady(roomNum)) {
           RT.status = 'BOSS: жду хвостов в комнате';
           save(LS.rt, RT);
           renderStatus();
+          traceSkip(obj, key, 'bossWaitingForTeam');
           continue;
         }
         prio = state.bossStarted ? 50 : 0;
       } else if (code && code.startsWith('box')) {
         prio = (state.bossStarted && !state.boxTaken) ? 1 : 60;
+      } else if (code === 'tree') {
+        // праздничная подземка: ёлка — собираем снежинки (как аптечку)
+        prio = -1;
       } else if (code === 'medkit' || isMedkit) {
         // FIXED17: If HP low, make medkit top priority
         if (hp != null && hp < (CFG.heal.hpBelow || 35)) prio = -2;
@@ -13547,22 +15783,29 @@ ${ticketsBlockHtml()}
         else prio = 2;
       } else {
         if (!code && isTargetObject(obj)) prio = 10;
-        else continue;
+        else { traceSkip(obj, key, 'notInteractiveTarget'); continue; }
       }
 
       candidates.push({ prio, obj, key, opened: false });
+      objectTrace('openNextTargetObject candidate room=' + roomNum + ' key=' + key +
+        ' prio=' + prio + ' opened=false + code=' + code +
+        ' id=' + (obj.id || '') + ' text=' + lower(obj.textContent || '').slice(0, 80));
     }
 
     candidates.sort((a, b) => a.prio - b.prio);
 
     for (const c of candidates) {
       if (c.opened) {
+        objectTrace('openNextTargetObject openedCandidate room=' + roomNum + ' key=' + c.key);
         if (clickUseObjectIfOpen(roomNum)) return true;
         continue;
       }
 
       const img = q('img', c.obj) || q('.anim-obj-wrapper img', c.obj);
-      if (!img || !isVisible(img)) continue;
+      if (!img || !isVisible(img)) {
+        objectTrace('openNextTargetObject skipCandidate room=' + roomNum + ' key=' + c.key + ' reason=noVisibleImage');
+        continue;
+      }
 
       // выясняем тип объекта ещё раз (важно, босс это или нет)
       const rawCode = img.dataset?.code || img.getAttribute('data-code');
@@ -13571,6 +15814,8 @@ ${ticketsBlockHtml()}
 
       // respect global object lock: do not try to open if lock says wait
       if (RT.objectLockUntil && now() < RT.objectLockUntil) {
+        objectTrace('openNextTargetObject lock room=' + roomNum + ' key=' + c.key +
+          ' lockUntil=' + RT.objectLockUntil + ' remaining=' + (RT.objectLockUntil - now()));
         RT.status = `INSIDE: object-lock (${Math.ceil((RT.objectLockUntil-now())/1000)}s)`;
         save(LS.rt, RT);
         renderStatus();
@@ -13585,6 +15830,8 @@ ${ticketsBlockHtml()}
           return oc.includes('Dungeon.useObject');
         });
         if (directBtn && isVisible(directBtn)) {
+          objectTrace('openNextTargetObject directButton room=' + roomNum + ' key=' + c.key +
+            ' tag=' + directBtn.tagName + ' text=' + lower(directBtn.textContent || '').slice(0, 80));
           try { directBtn.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:uw})); } catch(e){}
           try { directBtn.click(); } catch(e){}
           RT.objectLockUntil = now() + (CFG.route.objectUseWaitMs || 4500);
@@ -13599,6 +15846,8 @@ ${ticketsBlockHtml()}
       }
 
       // если прямой useObject не нашли (или это босс) — кликаем по картинке (старое поведение)
+      objectTrace('openNextTargetObject imageClick room=' + roomNum + ' key=' + c.key +
+        ' code=' + codeLocal + ' boss=' + isBossObj);
       img.click();
       RT.objectLockUntil = now() + (CFG.route.objectOpenWaitMs || 4200);
       RT.objectLastKey = c.key;
@@ -13612,6 +15861,12 @@ ${ticketsBlockHtml()}
       return true;
     }
 
+    objectTrace('openNextTargetObject noCandidate room=' + roomNum +
+      ' objs=' + objs.length + ' candidates=' + candidates.length +
+      ' handledKeys=' + Object.keys(RT.handledObjects || {}).length +
+      ' flowActive=' + !!(RT.objectFlow && RT.objectFlow.active) +
+      ' flowKey=' + (RT.objectFlow && RT.objectFlow.key) +
+      ' lockUntil=' + (RT.objectLockUntil || 0));
     return false;
   }
 
@@ -13622,9 +15877,143 @@ ${ticketsBlockHtml()}
     const globalPanel = q('.metro-33-object-opened, .metro-33-object-panel, .dungeon-object-opened, #alertbox, div.alertbox, div.alert.infoalert, div.alert');
     const isPanelOpen = globalPanel && isVisible(globalPanel);
 
+    // Праздничная Подземка: строгий алгоритм мешка.
+    // Выполняется ДО общего object-flow, чтобы не было принудительного закрытия/релоада.
+    // Смысловые этапы: мешок обнаружен → развязка инициирована (attempt) →
+    // ожидание ответа игры → при необходимости ОДНА контролируемая повторная попытка →
+    // награда подтверждена явным ответом игры → выход.
+    // Ветка ожидания/повторной попытки работает и без wolfDefeated: иначе watchdog
+    // сбрасывает прогресс, а reconcile сбрасывает свежий attempt и цикл перезапускает клик.
+    // wolfDefeated нужен для первого клика по мешку и для финального выхода.
+    const holidayMode = RT.holiday || isHolidayDungeon() || (RT.dungeonState?.selected === 'holiday' && RT.dungeonState?.holiday?.enabled) || RT.holidayRewardTaken;
+    objectTrace('insideObjectsTick enter room=' + roomNum +
+      ' objects=' + qa('.room-object').length +
+      ' handledKeys=' + Object.keys(RT.handledObjects || {}).length +
+      ' flow=' + JSON.stringify(RT.objectFlow || null) +
+      ' lockUntil=' + (RT.objectLockUntil || 0) +
+      ' hasOpened=' + hasOpened + ' isPanelOpen=' + !!isPanelOpen +
+      ' holidayMode=' + !!holidayMode + ' wolfDefeated=' + !!RT.wolfDefeated +
+      ' untieAttempted=' + !!RT.holidayUntieAttempted + ' sackUntied=' + !!RT.holidaySackUntied +
+      ' rewardConfirmed=' + !!RT.holidayRewardConfirmed + ' state=' + RT.holidayState);
+
+    // Праздничная Подземка: строгий конечный автомат (Волк → мешок → награда → выход → новый цикл).
+    // Выполняется ДО общего object-flow, чтобы не было принудительного закрытия/релоада.
+    if (holidayMode && roomNum === 15 && RT.holidayState) {
+      const stateMachine = holidayAdvanceState(RT, roomNum, holidayMode);
+      objectTrace('insideObjectsTick stateMachine room=' + roomNum + ' state=' + stateMachine.state +
+        ' action=' + stateMachine.action + ' reason=' + stateMachine.reason +
+        ' untieAttempted=' + !!RT.holidayUntieAttempted + ' rewardConfirmed=' + !!RT.holidayRewardConfirmed);
+
+      if (stateMachine.action === 'none' || stateMachine.action === 'wait') {
+        if (stateMachine.state === HOLIDAY_STATE.OUTSIDE_DUNGEON || stateMachine.state === HOLIDAY_STATE.NEXT_CYCLE) {
+          return true;
+        }
+        RT.status = 'Волк: ' + stateMachine.reason;
+        save(LS.rt, RT);
+        renderStatus();
+        return true;
+      }
+
+      if (stateMachine.action === 'blocked') {
+        RT.status = 'Волк: заблокировано — ' + stateMachine.reason;
+        save(LS.rt, RT);
+        renderStatus();
+        diagPersist('HOLIDAY_BLOCKED', { reason: stateMachine.reason, flags: holidayFlagSnapshot(RT) });
+        return true;
+      }
+
+      if (stateMachine.action === 'nextCycle') {
+        // Вернуть управление к tick(), который увидит P.inside() === false и вызовет finalizeHolidayExit.
+        return true;
+      }
+
+      if (stateMachine.action === 'fight') {
+        // Бой с Волком iniciрован — возвращаем true, чтобы тик не уходил в движение.
+        return true;
+      }
+
+      if (stateMachine.action === 'sack') {
+        // Сack-этап: продолжение в nextTick'е (объект уже нажат/открыт).
+        return true;
+      }
+
+      if (stateMachine.action === 'exit') {
+        // Выход: отдаём управление holidayExitTick (ожидание подтверждения/фактического выхода).
+        if (holidayExitTick()) return true;
+        return true;
+      }
+
+      return true;
+    }
+
+    // Праздничная Подземка: не принудительно закрывать/перезагружать, пока ждём ответ игры о награде.
+    // Защита действует в комнате 15 на всём этапе ожидания награды из мешка — вне зависимости от того,
+    // успел ли скрипт зафиксировать победу над Волком (wolfDefeated). Когда wolfDefeated === true,
+    // ветка праздника выше уже обрабатывает ожидание и возвращает управление; эта проверка срабатывает,
+    // когда wolfDefeated ещё не установлен, но мешок уже развязан (holidayUntieAttempted / sackUntied).
+    // Без этого watchdog срабатывает на «зависшем» объектном блоке мешка и перезагружает страницу,
+    // сбрасывая праздничный прогресс. В обычных комнатах флаги holidayUntieAttempted / sackUntied
+    // не бывают установлены, поэтому защита не мешает обработке обычных объектов.
+
+    // Праздничная Подземка: сверка сохранённого состояния с живым состоянием игры (LATE_START_RECOVERY).
+    // Вызывается при зацикливании в ожидании награды (untieAttempted=true, wolfDefeated=false) —
+    // типично для запуска скрипта уже внутри Подземки после завершения предыдущего цикла.
+    if (roomNum === 15 && !!holidayMode &&
+      !RT.wolfDefeated && !RT.holidayRewardConfirmed &&
+      (RT.holidayUntieAttempted === true || RT.holidaySackUntied === true)) {
+      const rec = reconcileHolidayState(RT, roomNum);
+      objectTrace('insideObjectsTick reconcile room=' + roomNum + ' reconciled=' + !!rec.reconciled +
+        ' reason=' + rec.reason + ' action=' + rec.action + ' blocked=' + !!rec.blocked);
+      if (rec.reconciled) {
+        if (rec.action === 'process-sack') {
+          // Мешок ещё можно развязать — продолжаем обычную обработку объектов
+          objectTrace('insideObjectsTick reconcile process-sack room=' + roomNum);
+        } else if (rec.action === 'exit' || rec.action === 'detect-wolf') {
+          // Награда подтверждена или Волк побеждён — передаём управление exit flow
+          return true;
+        } else if (rec.action === 'wait-open' || rec.action === 'wait-untie') {
+          RT.status = 'Волк: ждём подтверждения награды из мешка (не выходим)';
+          save(LS.rt, RT);
+          renderStatus();
+          return true;
+        }
+      } else if (rec.blocked) {
+        RT.status = 'Волк: состояние не удалось восстановить — выход запрещён';
+        save(LS.rt, RT);
+        renderStatus();
+        diagPersist('RECONCILED_BLOCKED', { reason: rec.reason, flags: holidayFlagSnapshot(RT) });
+        return true;
+      }
+    }
+
+    const sackWaitingReward = roomNum === 15 &&
+      !!(RT.holidayUntieAttempted || RT.holidaySackUntied) && RT.holidayRewardConfirmed !== true;
+    objectTrace('insideObjectsTick holidayPending room=' + roomNum + ' pending=' + !!sackWaitingReward +
+      ' wolfDefeated=' + !!RT.wolfDefeated + ' rewardConfirmed=' + !!RT.holidayRewardConfirmed +
+      ' untieAttempted=' + !!RT.holidayUntieAttempted + ' sackUntied=' + !!RT.holidaySackUntied +
+      ' holidayMode=' + !!holidayMode + ' RT.holiday=' + !!RT.holiday +
+      ' isHolidayDungeon=' + !!isHolidayDungeon() + ' rewardTaken=' + !!RT.holidayRewardTaken);
+    if (sackWaitingReward) {
+      const pendAge = now() - (RT.holidayUntieLastAt || RT.holidayUntiedAt || 0);
+      if (RT.holidayRetryUsed && pendAge > 20000) {
+        RT.holidayRewardUnconfirmed = true;
+        RT.holidayRewardFailureReason = RT.holidayRewardFailureReason || 'watchdog-timeout';
+        persistHolidayRT(RT, holidayDeps(), 'REWARD_NOT_CONFIRMED');
+        RT.status = 'Волк: результат мешка не подтверждён — выход запрещён';
+        renderStatus();
+        diagPersist('REWARD_NOT_CONFIRMED', { reason: RT.holidayRewardFailureReason, flags: holidayFlagSnapshot(RT) });
+        return true;
+      }
+      console.log('[DG][HOLIDAY][PERSIST] watchdog skipped — sack waiting reward ' + pendAge + 'ms retryUsed=' + RT.holidayRetryUsed + ' wolfDefeated=' + !!RT.wolfDefeated);
+      return false;
+    }
+
     // FIXED17: принудительное закрытие блока если он открыт слишком долго
     if (RT.objectFlow && RT.objectFlow.active && RT.objectFlow.startedAt) {
       const flowElapsed = now() - RT.objectFlow.startedAt;
+      objectTrace('insideObjectsTick objectFlow stall room=' + roomNum + ' flowKey=' + RT.objectFlow.key +
+        ' elapsed=' + flowElapsed + ' handled=' + !!(RT.handledObjects && RT.handledObjects[RT.objectFlow.key]) +
+        ' lockUntil=' + (RT.objectLockUntil || 0));
       // Если блок открыт более 5 секунд - принудительно закрываем
       if (flowElapsed > 5000) {
         log(`объект: зависание блока ${flowElapsed}ms → принудительно закрываю`);
@@ -13673,6 +16062,8 @@ ${ticketsBlockHtml()}
         save(LS.rt, RT);
 
         log('объект: принудительно закрыто → перезагрузка');
+        RT.pageLoadUntil = now() + 3000;
+        save(LS.rt, RT);
         setTimeout(() => { try { location.reload(); } catch(e){} }, 500);
         return true;
       }
@@ -13680,6 +16071,8 @@ ${ticketsBlockHtml()}
       // FIXED17: если зависаем более 10 секунд - перезагрузка
       if (flowElapsed > 10000) {
         log(`объект: зависание ${flowElapsed}ms → перезагрузка`);
+        RT.pageLoadUntil = now() + 3000;
+        save(LS.rt, RT);
         setTimeout(() => {
           try { location.reload(); } catch(e){}
         }, 500);
@@ -13689,6 +16082,10 @@ ${ticketsBlockHtml()}
 
     // если мы только что открыли объект — ждём его раскрытия и не двигаемся
     if (RT.objectLockUntil && now() < RT.objectLockUntil) {
+      objectTrace('insideObjectsTick objectLock room=' + roomNum + ' lockUntil=' + RT.objectLockUntil +
+        ' remaining=' + (RT.objectLockUntil - now()) +
+        ' flowActive=' + !!(RT.objectFlow && RT.objectFlow.active) +
+        ' flowKey=' + (RT.objectFlow && RT.objectFlow.key));
       RT.status = `INSIDE: object-lock (${Math.ceil((RT.objectLockUntil-now())/1000)}s)`;
       save(LS.rt, RT);
       renderStatus();
@@ -13697,8 +16094,20 @@ ${ticketsBlockHtml()}
     }
 
     if (hasOpened || isPanelOpen) {
+      objectTrace('insideObjectsTick openPanel room=' + roomNum + ' hasOpened=' + hasOpened +
+        ' isPanelOpen=' + !!isPanelOpen + ' flowActive=' + !!(RT.objectFlow && RT.objectFlow.active) +
+        ' flowKey=' + (RT.objectFlow && RT.objectFlow.key));
       // открыт блок — жмём кнопку/OK и не идём дальше
       if (clickUseObjectIfOpen(roomNum)) return true;
+      // если объект уже обработан, но блок всё ещё виден (нет кнопки OK) — не блокируем движение
+      const openedNow = qa('.room-object .info-hidden, .info-hidden').find(el => isVisible(el));
+      if (openedNow) {
+        const objNow = openedNow.closest('.room-object') || openedNow.closest('[id*="object-"]');
+         if (objNow && RT.handledObjects[objectKey(roomNum, objNow)]) {
+          objectTrace('insideObjectsTick skipMove room=' + roomNum + ' reason=handledStillOpen key=' + objectKey(roomNum, objNow));
+          return false;
+        }
+      }
       // даже если кнопки ещё нет — ждём
       RT.objectLockUntil = now() + 1200;
       save(LS.rt, RT);
@@ -13707,9 +16116,51 @@ ${ticketsBlockHtml()}
 
     if (!canAction(900)) return false;
 
+    // Праздничная Подземка: перехватываем клик по кнопке «Развязать мешок» перед
+    // clickUseObjectIfOpen, чтобы выставить RT.holidayUntieAttempted и сбросить
+    // objectFlow. Без этого clickUseObjectIfOpen кликает по кнопке, устанавливает
+    // objectFlow.active = true, но не выставляет флаг праздника — и watchdog
+    // считает операцию зависшей, пока не истечёт 5 секунд.
+    if (roomNum === 15 && !!holidayMode &&
+      !RT.holidayUntieAttempted && !RT.holidaySackUntied && RT.holidayRewardConfirmed !== true) {
+      const sack = holidaySackEl();
+      if (sack) {
+        const untie = holidayUntieBtn(sack);
+        if (untie && isVisible(untie)) {
+          RT.holidayUntieAttempted = true;
+          RT.holidayUntieAttempts = (RT.holidayUntieAttempts || 0) + 1;
+          RT.holidayUntieLastAt = now();
+          RT.holidayUntiedAt = now();
+          RT.holidayRewardCheckAt = now();
+          RT.holidayUntieAnchor = {
+            room: 15,
+            objectId: sack.id || null,
+            imageId: (q('img#room-15-55111', sack) || q('img', sack))?.id || null,
+            btnText: (untie.textContent || '').trim().slice(0, 80),
+            clickedAt: RT.holidayUntieLastAt,
+          };
+          syncHolidayStage(RT);
+          persistHolidayRT(RT, holidayDeps(), 'UNTIE_CLICKED');
+          console.log('[DG] праздничная: вызываю Dungeon.useObject(15, 0) через кнопку «Развязать мешок»');
+          console.log('[DG] праздничная: клик по кнопке', untie.tagName, '.' + (typeof untie.className === 'string' ? untie.className : (untie.getAttribute?.('class') || '')), 'onclick=' + (untie.getAttribute?.('onclick') || ''));
+          untie.click();
+          markAction();
+          RT.objectFlow = { active: false, key: '', room: null, stage: 0, code: '', btnText: '', startedAt: 0 };
+          persistHolidayRT(RT, holidayDeps(), 'UNTIE_CLICKED_RESET_FLOW');
+          log('праздничная: нажал «Развязать мешок» (попытка ' + RT.holidayUntieAttempts + '), жду подтверждения награды от игры');
+          return true;
+        }
+      }
+    }
+
     if (clickUseObjectIfOpen(roomNum)) return true;
     if (openNextTargetObject(roomNum)) return true;
 
+    objectTrace('insideObjectsTick noAction room=' + roomNum +
+      ' handledKeys=' + Object.keys(RT.handledObjects || {}).length +
+      ' flowActive=' + !!(RT.objectFlow && RT.objectFlow.active) +
+      ' flowKey=' + (RT.objectFlow && RT.objectFlow.key) +
+      ' lockUntil=' + (RT.objectLockUntil || 0));
     return false;
   }
 
@@ -13748,8 +16199,10 @@ ${ticketsBlockHtml()}
         log('INSIDE: poll error: ' + e.message);
         save(LS.rt, RT);
         renderStatus();
-        if (RT.consecutivePollFails >= 10) {
+        if (RT.consecutivePollFails >= 10 && !(RT.holiday === true)) {
            log('слишком много ошибок опроса -> перезагрузка');
+           RT.pageLoadUntil = now() + 3000;
+           save(LS.rt, RT);
            location.reload();
         }
         return true;
@@ -13776,8 +16229,80 @@ ${ticketsBlockHtml()}
 
     const curNum = roomNumFromRoomId(myRoomId);
     if (curNum == null) {
-        log('INSIDE: не удалось распарсить номер комнаты из ' + myRoomId);
+      log('INSIDE: не удалось распарсить номер комнаты из ' + myRoomId);
+      objectTrace('insideTick roomParseFailed roomId=' + myRoomId);
+      return true;
+    }
+    objectTrace('insideTick enter room=' + curNum + ' roomId=' + myRoomId +
+      ' objects=' + qa('.room-object').length +
+      ' handledKeys=' + Object.keys(RT.handledObjects || {}).length +
+      ' flowActive=' + !!(RT.objectFlow && RT.objectFlow.active) +
+      ' flowKey=' + (RT.objectFlow && RT.objectFlow.key) +
+      ' lockUntil=' + (RT.objectLockUntil || 0) +
+      ' holiday=' + !!RT.holiday + ' wolfDefeated=' + !!RT.wolfDefeated +
+      ' rewardConfirmed=' + !!RT.holidayRewardConfirmed);
+
+    // Праздничная локация: выход после победы
+    const isHoliday = RT.holiday || isHolidayDungeon() || (RT.dungeonState?.selected === 'holiday' && RT.dungeonState?.holiday?.enabled) || RT.holidayRewardTaken;
+
+    // Фолбэк: бой в room-15 начат, страница боя не активна, босс исчез → Волк побеждён.
+    // Сама по себе победа не даёт выхода — нужна ещё награда из мешка.
+    if (isHoliday && curNum === 15 && !RT.wolfDefeated && RT.bossRooms?.[15]?.bossStarted && RT.bossBattleConfirmed === true) {
+      const wv = wolfVictoryInDOM();
+      if (wv.active) {
+        RT.holidayWolfGoneTicks = 0;
+      } else if (wv.defeated) {
+        RT.holidayWolfGoneTicks = 0;
+        markWolfDefeated('boss-gone-victory');
+      } else {
+        RT.holidayWolfGoneTicks = (RT.holidayWolfGoneTicks || 0) + 1;
+      }
+      save(LS.rt, RT);
+    }
+
+    // Праздничная Подземка: конечный автомат обрабатывает все этапы (Волк → мешок → награда → выход).
+    // Вызывается ДО movement, чтобы бой с Волком и развязка мешка не пропускались.
+    if (isHoliday && curNum === 15) {
+      if (!RT.holidayState) RT.holidayState = 'ROOM15_BOSS_CHECK';
+      const sm = holidayAdvanceState(RT, curNum, isHoliday);
+      objectTrace('insideTick stateMachine room=' + curNum + ' state=' + sm.state +
+        ' action=' + sm.action + ' reason=' + sm.reason +
+        ' untieAttempted=' + !!RT.holidayUntieAttempted + ' rewardConfirmed=' + !!RT.holidayRewardConfirmed);
+      if (sm.action === 'none' || sm.action === 'wait') {
+        RT.status = 'Волк: ' + sm.reason;
+        save(LS.rt, RT);
+        renderStatus();
         return true;
+      }
+      if (sm.action === 'blocked') {
+        RT.status = 'Волк: заблокировано — ' + sm.reason;
+        save(LS.rt, RT);
+        renderStatus();
+        diagPersist('HOLIDAY_BLOCKED', { reason: sm.reason, flags: holidayFlagSnapshot(RT) });
+        return true;
+      }
+      if (sm.action === 'fight' || sm.action === 'sack') {
+        // Действие уже выполнено внутри holidayAdvanceState (клик по боссу или мешку).
+        // Возвращаем true, чтобы не уходить в движение.
+        return true;
+      }
+      if (sm.action === 'exit') {
+        if (holidayExitTick()) return true;
+        return true;
+      }
+      if (sm.action === 'nextCycle') {
+        return true;
+      }
+    }
+
+    // Если уже инициировали выход — продолжаем выход независимо от комнаты/флагов
+    if (RT.exitInitiated && now() - RT.exitInitiated < 10000) {
+      if (holidayExitTick()) return true;
+      return true;
+    }
+    if (isHoliday && detectHolidayFinish()) {
+      if (holidayExitTick()) return true;
+      return true;
     }
 
     // If content appears to be dungeon-finish/reward, prioritize exit flow and do not move
@@ -13831,9 +16356,30 @@ ${ticketsBlockHtml()}
 
     // FIXED6: объекты имеют приоритет и держат lock
     // FIXED17: но если уже финал (награда получена) - пропускаем объекты и пытаемся выйти
-    if (!detectDungeonFinish(content)) {
-      if (insideObjectsTick(curNum)) return true;
+    const objectsEnabled = !detectDungeonFinish(content);
+    objectTrace('insideTick beforeObjects room=' + curNum + ' objectsEnabled=' + objectsEnabled +
+      ' canAction900=' + canAction(900) +
+      ' handledKeys=' + Object.keys(RT.handledObjects || {}).length +
+      ' flowActive=' + !!(RT.objectFlow && RT.objectFlow.active) +
+      ' flowKey=' + (RT.objectFlow && RT.objectFlow.key) +
+      ' lockUntil=' + (RT.objectLockUntil || 0));
+    let objResult = 'skipped';
+    if (objectsEnabled) {
+      objResult = insideObjectsTick(curNum);
+      objectTrace('insideTick afterObjects room=' + curNum + ' result=' + objResult +
+        ' handledKeys=' + Object.keys(RT.handledObjects || {}).length +
+        ' flowActive=' + !!(RT.objectFlow && RT.objectFlow.active) +
+        ' flowKey=' + (RT.objectFlow && RT.objectFlow.key) +
+        ' lockUntil=' + (RT.objectLockUntil || 0));
+      if (objResult) return true;
+    } else {
+      objectTrace('insideTick skipObjects room=' + curNum + ' reason=detectDungeonFinish');
     }
+    objectTrace('insideTick objectPhaseDone room=' + curNum + ' result=' + objResult +
+      ' handledKeys=' + Object.keys(RT.handledObjects || {}).length +
+      ' flowActive=' + !!(RT.objectFlow && RT.objectFlow.active) +
+      ' flowKey=' + (RT.objectFlow && RT.objectFlow.key) +
+      ' lockUntil=' + (RT.objectLockUntil || 0));
 
     // ЖЁСТКОЕ ПРАВИЛО для медкомнаты: если в ТЕКУЩЕЙ комнате есть медицинская комната,
     // которую мы ещё не обработали, вообще не двигаемся дальше по маршруту.
@@ -13859,14 +16405,21 @@ ${ticketsBlockHtml()}
       }
     } catch (e) {}
 
+    objectTrace('insideTick movement room=' + curNum + ' lastRoom=' + RT.lastRoomId +
+      ' sameRoomStall=' + (RT.sameRoomStallCount || 0) +
+      ' holiday=' + !!isHoliday + ' objectResult=' + objResult);
     if (RT.lastRoomId !== myRoomId) {
       RT.lastRoomId = myRoomId;
       RT.lastRoomChangeAt = now();
       // FIXED17: сбрасываем счетчик зависаний при смене комнаты
       RT.sameRoomStallCount = 0;
+    } else if (isHoliday && curNum === 15) {
+      // Праздничная подземка: в room-15 ожидание боя/возврата/мешка — релоад не нужен,
+      // иначе можно потерять промежуточное состояние и уйти в зависание.
+      RT.sameRoomStallCount = 0;
     } else {
       if (now() - RT.lastRoomChangeAt > (CFG.route.stuckMs || 15000)) {
-        // FIXED17: усиленное антизалипание - считаем повторы
+        // FIXED17: усиленный антизалипание - считаем повторы
         RT.sameRoomStallCount = (RT.sameRoomStallCount || 0) + 1;
         save(LS.rt, RT);
 
@@ -13958,7 +16511,74 @@ ${ticketsBlockHtml()}
       return true;
     }
 
+    // Праздничная локация (Волк): линейный маршрут 1→15 по порядку
+    if (isHoliday && curNum !== 15 && curNum != null) {
+      // не двигаемся пока объект/алерт открыт
+      if (RT.objectLockUntil && now() < RT.objectLockUntil) {
+        RT.status = `INSIDE(Волк): объект-блок (${Math.ceil((RT.objectLockUntil-now())/1000)}s)`;
+        save(LS.rt, RT);
+        renderStatus();
+        return true;
+      }
+
+      // pending move: не перепрыгиваем, если навигация ещё в процессе
+      if (RT.pendingMove && RT.pendingMove.target && now() - RT.pendingMove.startedAt < 4000) {
+        if (RT.pendingMove.target === curNum) {
+          // дошли до цели — сбрасываем pending
+          RT.pendingMove = { target: 0, startedAt: 0 };
+          save(LS.rt, RT);
+        } else if (now() - RT.pendingMove.startedAt > 2000) {
+          // застряли — принудительная перезагрузка
+          log('INSIDE(Волк): застряли на навигации, принудительный reload');
+          RT.pendingMove = { target: 0, startedAt: 0 };
+          save(LS.rt, RT);
+          const now2 = now();
+          if (!RT.lastReloadAt || now2 - RT.lastReloadAt > 15000) {
+            RT.lastReloadAt = now2;
+            RT.pageLoadUntil = now2 + 3000;
+            save(LS.rt, RT);
+            try { location.reload(); } catch (e) {}
+          }
+          return true;
+        } else {
+          RT.status = `INSIDE(Волк): навигация room-${RT.pendingMove.target} ждёт (${Math.ceil((RT.pendingMove.startedAt+4000-now())/1000)}s)`;
+          save(LS.rt, RT);
+          renderStatus();
+          return true;
+        }
+      }
+
+      // Праздничная подземка (Волк): маршрут по порядку:
+      // 1-2-3-4-5-6-11-7-8-10-9-12-13-14-16-15
+      const WOLF_PATH = [1,2,3,4,5,6,11,7,8,10,9,12,13,14,16,15];
+      const idx = WOLF_PATH.indexOf(curNum);
+      const target = (idx >= 0 && idx < WOLF_PATH.length - 1) ? WOLF_PATH[idx + 1] : null;
+      if (target != null) {
+        if (goToRoomNum(target)) {
+          markAction();
+          RT.pendingMove = { target, startedAt: now() };
+          RT.status = `MOVE(Волк): ${curNum} → ${target}`;
+          save(LS.rt, RT);
+          renderStatus();
+          log(`ход(Волк): ${curNum} → ${target}`);
+          return true;
+        }
+      }
+      RT.status = `INSIDE(Волк): room-${curNum} жду`;
+      save(LS.rt, RT);
+      renderStatus();
+      return true;
+    }
+
     const nextNum = nextRoomByTable(curNum, vec);
+
+    // Праздничная подземка в room 15 — не двигаемся, ждём выхода
+    if (isHoliday && curNum === 15) {
+      RT.status = 'INSIDE(Волк): room-15, жду победы над боссом и награды';
+      save(LS.rt, RT);
+      renderStatus();
+      return true;
+    }
 
     // FIXED14: финал — корректный выход из подземки (двойное подтверждение)
     // FIXED17: проверяем финал еще раз перед движением
@@ -14039,7 +16659,7 @@ ${ticketsBlockHtml()}
   // FIXED17: проверяем есть ли босс среди целей
   function hasBossInTargets() {
     const allLabels = qa('label[for^="attack-"]');
-    const bossNames = ['человек америк', 'запрещенный человек', 'метрожа', 'бургермэн', 'america', 'бургер', 'метроша', 'босс', 'boss', 'качок'];
+    const bossNames = ['человек америк', 'запрещенный человек', 'метрожа', 'бургермэн', 'america', 'бургер', 'метроша', 'босс', 'boss', 'качок', 'волк'];
 
     for (const label of allLabels) {
       if (!isVisible(label)) continue;
@@ -14216,7 +16836,7 @@ ${ticketsBlockHtml()}
     let bossInput = null;
 
     // СНАЧАЛА ищем БОССА - это приоритет
-    const bossNames = ['человек америк', 'запрещенный человек', 'метрожа', 'бургермэн', 'america', 'бургер', 'метроша', 'босс', 'boss', 'качок'];
+    const bossNames = ['человек америк', 'запрещенный человек', 'метрожа', 'бургермэн', 'america', 'бургер', 'метроша', 'босс', 'boss', 'качок', 'волк'];
 
     for (const label of allLabels) {
       if (!isVisible(label)) continue;
@@ -14292,6 +16912,15 @@ ${ticketsBlockHtml()}
           save(LS.rt, RT);
         }
       }
+    }
+    // праздничная подземка: победа над Волком (room-15).
+    // Волк — единственный босс, начатый в room-15; победа фиксируем по факту боя.
+    const wolfV = wolfVictoryInDOM();
+    const wolfBossStarted = !!(RT.bossRooms && RT.bossRooms[15] && RT.bossRooms[15].bossStarted);
+    const wolfContext = RT.holiday || wolfBossStarted;
+    const wolfLastRoom = RT.lastRoomId ? roomNumFromRoomId(RT.lastRoomId) : null;
+    if (wolfV.defeated && wolfContext && RT.bossBattleConfirmed === true && (wolfLastRoom === 15 || wolfBossStarted)) {
+      markWolfDefeated('fight');
     }
 
     // 1) "Далее" после боя
@@ -14387,6 +17016,11 @@ ${ticketsBlockHtml()}
                 return true;
               }
             }
+            // Нет абилки Рык — пропускаем и бьём обычным шагом
+            RT.didLeaderSkillThisFight = true;
+            RT.leaderSkillStage = 'done';
+            save(LS.rt, RT);
+            if (clickGroupFightStep()) { markFightAct(); return true; }
             RT.status = 'FIGHT: ищу рык...';
             save(LS.rt, RT);
             renderStatus();
@@ -14411,6 +17045,12 @@ ${ticketsBlockHtml()}
                 return true;
               }
             }
+            // Рык не появился — пропускаем и бьём обычным шагом
+            RT.didLeaderSkillThisFight = true;
+            RT.leaderSkillStage = 'done';
+            RT.leaderSkillSelectedAt = 0;
+            save(LS.rt, RT);
+            if (clickGroupFightStep()) { markFightAct(); return true; }
             RT.status = 'FIGHT: рык выбран, жду кнопку';
             save(LS.rt, RT);
             renderStatus();
@@ -14511,17 +17151,40 @@ ${ticketsBlockHtml()}
    * MAIN TICK
    ***********************/
   async function tick() {
+    if (!holidayRestoreDone) restoreHolidayRuntime();
+    if (RT.holidayBlocked) {
+      RT.status = 'Волк: сохранение заблокировано (' + (RT.holidayBlockedReason || 'unknown') + ') — автоматика и выход остановлены';
+      diagPersist('EXIT_BLOCKED', { reason: RT.holidayBlockedReason, flags: holidayFlagSnapshot(RT) });
+      renderStatus();
+      return;
+    }
     if (!panel) createUI();
-    if (panel && !q('#dg-tickets-box', panel)) ensureTicketsBlock(panel);
-    else if (panel && location.pathname.startsWith('/player/') && (now() - (TICKET_STATE.at || 0) > 5000)) {
+    if (panel && location.pathname.startsWith('/player/') && (now() - (TICKET_STATE.at || 0) > 5000)) {
       refreshTicketsUI();
     }
     renderButtons();
     renderStatus();
 
-    // FIXED17: проверяем загрузку страницы перед действиями
-    // Если страница ещё не загрузилась - пропускаем тик
+    // Если страница ещё не загрузилась или недавно был переход — пропускаем тик
     if (document.readyState !== 'complete') {
+      return;
+    }
+    if (RT.pageLoadUntil && now() < RT.pageLoadUntil) {
+      RT.status = 'Страница загружается...';
+      save(LS.rt, RT);
+      renderStatus();
+      return;
+    }
+
+    // Праздничная Подземка: финализация цикла только после фактического выхода из Подземки
+    if (RT.holidayExitInitiated && !P.inside()) {
+      finalizeHolidayExit();
+      return;
+    }
+
+    // Праздничная Подземка: если после боя остались на странице боя или на стартовой — возвращаемся в Подземку.
+    if (RT.holiday && !P.inside() && !(P.fight && P.fight()) && (location.pathname === '/' || location.pathname === '/start/')) {
+      try { hardNavigate('/dungeon/inside/'); } catch (e) {}
       return;
     }
 
@@ -14537,6 +17200,14 @@ ${ticketsBlockHtml()}
     for (const alert of allAlerts) {
       if (!isVisible(alert)) continue;
       const txt = lower(alert.textContent || '');
+      // Праздничная: не закрываем окно результата/награды до регистрации или проверки.
+      const isRewardText = /чемодан\s*пуст|все\s+правильно/i.test(txt);
+      const alertRoom = roomNumFromRoomId(myRoomIdFromDOM() || RT.lastRoomId);
+      const holidaySackCtx = isHolidaySackRewardContext(RT, alertRoom);
+      if (isRewardText && holidaySackCtx) {
+        console.log('[DG][HOLIDAY][PERSIST] EXIT_BLOCKED tick: reward alert stays open for closeInfoAlertIfAny');
+        continue;
+      }
       // Закрываем только информационные окна, не диалоги подтверждения
       if (!txt.includes('вы уверены') && !txt.includes('подтвер')) {
         const okBtn = qa('a.f, button, .button a.f, .actions a.f, .actions button', alert)
@@ -14566,7 +17237,9 @@ ${ticketsBlockHtml()}
     if (closeInfoAlertIfAny()) return;
 
     // FIXED17: проверяем кулдаун и используем билет если нужно
-    if (cooldownTick()) return;
+    // Праздничная подземка за мед игнорирует CD бесплатного спуска
+    const holidayPayMed = !!(CFG.holiday && CFG.holiday.enabled && CFG.holiday.payWithMed);
+    if (!holidayPayMed && cooldownTick()) return;
 
     // FIXED17: автоматический старт после перезагрузки/перехода
     // Если скрипт должен работать (CFG.enabled=true), но ещё не запущен - запускаем
@@ -14620,6 +17293,103 @@ ${ticketsBlockHtml()}
       save(LS.rt, RT);
       renderStatus();
 
+      // Парсим счётчик побед над Волком из баннера
+      try {
+        const banner = q('.dungeon-banner-winter');
+        if (banner) {
+          const m = (banner.textContent || '').match(/Побед над боссом:\s*(\d+)\s*из\s*(\d+)/i);
+          if (m) {
+            RT.holidayWins = { wins: parseInt(m[1], 10), total: parseInt(m[2], 10) };
+            save(LS.rt, RT);
+          }
+        }
+      } catch (e) {}
+      if (q('#dg-holiday-wins', panel)) {
+        const w = RT.holidayWins;
+        q('#dg-holiday-wins', panel).textContent = w ? String(w.wins) : '—';
+        if (w && q('#dg-holiday-total', panel)) q('#dg-holiday-total', panel).textContent = String(w.total);
+      }
+
+      // Праздничная подземка «Злой Волк»: автоспуск
+      const holidayOn = RT.dungeonState?.holiday?.enabled || (CFG.holiday && CFG.holiday.enabled);
+      if (holidayOn) {
+        const wantRuns = (RT.dungeonState?.holiday?.wantRuns || CFG.holiday?.runs || 1);
+        const doneRuns = (RT.dungeonState?.holiday?.runsDone ?? RT.holidayRuns ?? 0);
+        if (doneRuns < wantRuns) {
+          // новый спуск: сбрасываем маркер «выход подтверждён» и подготавливаем новый цикл
+          if (RT.holidayExitVerified) {
+            prepareHolidayCycleStart(RT, holidayDeps());
+            RT.holidayExitVerified = false;
+            save(LS.rt, RT);
+          }
+          // бесплатный спуск
+          const freeBtn = q('.dungeon-banner-winter__button[onclick*="enterSoloDungeon(3)"]');
+          if (freeBtn && isVisible(freeBtn)) {
+            RT.holiday = true;
+            save(LS.rt, RT);
+            freeBtn.click();
+            markAction();
+            log('праздничная: бесплатный спуск (enterSoloDungeon(3))');
+            return;
+          }
+          // платный спуск за мед
+          const payBtn = q('.dungeon-banner-winter__button[onclick*="Dungeon.resetCooldown"]');
+          if (payBtn && isVisible(payBtn) && CFG.holiday.payWithMed) {
+            RT.holiday = true;
+            save(LS.rt, RT);
+            payBtn.click();
+            markAction();
+            log('праздничная: платный спуск за мед (resetCooldown(3,0))');
+            return;
+          }
+          // Fallback: JS API
+          if (typeof uw.dungeonBoosts?.enterSoloDungeon === 'function') {
+            RT.holiday = true;
+            save(LS.rt, RT);
+            uw.dungeonBoosts.enterSoloDungeon(3);
+            markAction();
+            log('праздничная: автоспуск (enterSoloDungeon(3) api)');
+            return;
+          }
+          // иначе ждём таймер (ничего не делаем)
+          RT.status = 'LOBBY: ждём бесплатный спуск (Волк)';
+          save(LS.rt, RT);
+          renderStatus();
+          return;
+        }
+      }
+
+      // Соло подземка: автоспуск
+      const soloOn = RT.dungeonState?.selected === 'solo' && RT.dungeonState?.solo?.enabled;
+      if (soloOn) {
+        const wantRuns = RT.dungeonState?.solo?.wantRuns || 1;
+        const doneRuns = RT.cycles.runsDone || 0;
+        if (doneRuns < wantRuns) {
+          const enterBtn = qa('button, .button, a').find(b => {
+            const oc = b.getAttribute?.('onclick') || '';
+            return isVisible(b) && oc.includes('enterSoloDungeon(2)');
+          });
+          if (enterBtn && isVisible(enterBtn)) {
+            save(LS.rt, RT);
+            enterBtn.click();
+            markAction();
+            log('соло: автоспуск (enterSoloDungeon(2))');
+            return;
+          }
+          if (typeof uw.dungeonBoosts?.enterSoloDungeon === 'function') {
+            save(LS.rt, RT);
+            uw.dungeonBoosts.enterSoloDungeon(2);
+            markAction();
+            log('соло: автоспуск (enterSoloDungeon(2) api)');
+            return;
+          }
+          RT.status = 'LOBBY: ждём спуск (соло)';
+          save(LS.rt, RT);
+          renderStatus();
+          return;
+        }
+      }
+
       if (CFG.role === 'LEADER') {
         if (lobbyTryCreateGroupOnce()) return;
         if (lobbyInviteOncePerNick()) return;
@@ -14653,6 +17423,7 @@ ${ticketsBlockHtml()}
     if (started) return;
     started = true;
 
+    restoreHolidayRuntime();
     createUI();
     if (panel) ensureSoloBlock(panel);
     loadCFGToUI();
@@ -14668,7 +17439,7 @@ ${ticketsBlockHtml()}
         console.error('[DG]', e);
         log('ERROR: ' + (e?.message || String(e)));
       });
-    }, 350, 'main');
+    }, 600, 'main');
   }
 
   if (document.readyState === 'loading') {
