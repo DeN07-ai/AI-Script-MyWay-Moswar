@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI MyWay DeN
 // @namespace    MyWay.Moswar
-// @version      4.7
+// @version      4.8
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -13081,6 +13081,7 @@ const MODULES = [
     const holidayStop = q('#dg-dg-holiday-stop', root);
     if (holidayStop) holidayStop.onclick = () => { setDungeonState('holiday', false, false); checkGlobalStop(); renderButtons(); renderStatus(); };
 
+
     bindTicketControls(root);
 
     // Per-dungeon runs inputs
@@ -13896,30 +13897,53 @@ const MODULES = [
     return true;
   }
 
+  function findGroupCreateButton() {
+    // Широкий поиск: кнопка может быть любым тегом, текст/онклик менялись.
+    const all = document.querySelectorAll('button, a, .button, [role="button"], [onclick]');
+    for (const b of all) {
+      const oc = (b.getAttribute('onclick') || '') + ' ' + (b.getAttribute('data-action') || '') + ' ' + (b.getAttribute('href') || '');
+      if (isVisible(b) && (oc.includes('createDungeonGroup') || /create[Dd]ungeon[Aa]group/i.test(oc))) {
+        return b;
+      }
+    }
+    for (const b of all) {
+      if (!isVisible(b)) continue;
+      const txt = lower(b.textContent || '');
+      if (txt.includes('создать') && (txt.includes('бой') || txt.includes('группу'))) return b;
+    }
+    return null;
+  }
+
   function lobbyTryCreateGroupOnce() {
     if (!CFG.group.autoCreate) return false;
-    if (RT.groupCreated) return false;
     if (!canAction(1200)) return false;
 
-    const btn = qa('button.button', document).find(b => lower(b.textContent).includes('создать группу') && (b.getAttribute('onclick') || '').includes('Groups.createDungeonGroup'));
-    if (btn && isVisible(btn)) {
-      btn.click();
+    const btn = findGroupCreateButton();
+    if (btn) {
+      // Если группа ранее «залипла» как созданная, но кнопка всё ещё есть — пересоздаём.
+      if (RT.groupCreated && RT.groupCreatedAt && now() - RT.groupCreatedAt < 4000) return false;
+      try { btn.click(); } catch(e) {}
       RT.groupCreated = true;
+      RT.groupCreatedAt = now();
       save(LS.rt, RT);
       markAction();
-      log('группа: создал (1 раз)');
+      log('группа: создал, кнопка: ' + (btn.textContent || '').trim().slice(0, 60));
       return true;
     }
+
+    if (RT.groupCreated) return false;
 
     if (window.Groups?.createDungeonGroup) {
       window.Groups.createDungeonGroup();
       RT.groupCreated = true;
+      RT.groupCreatedAt = now();
       save(LS.rt, RT);
       markAction();
       log('группа: создал (api, 1 раз)');
       return true;
     }
 
+    log('группа: кнопка создания не найдена (лобби)');
     return false;
   }
 
@@ -17393,6 +17417,9 @@ function markWolfDefeated(reason) {
       if (CFG.role === 'LEADER') {
         if (lobbyTryCreateGroupOnce()) return;
         if (lobbyInviteOncePerNick()) return;
+      } else if (CFG.role === 'TAIL') {
+        const createBtn = findGroupCreateButton();
+        log('группа: роль TAIL, создание группы пропущено' + (createBtn ? ' (кнопка «Создать группу» есть, но нужен лидер)' : ''));
       }
       // авто-спуск доступен и для лидера, и для хвоста
       if (CFG.role === 'LEADER' || CFG.role === 'TAIL') {
@@ -17424,6 +17451,11 @@ function markWolfDefeated(reason) {
     started = true;
 
     restoreHolidayRuntime();
+    // После перезагрузки страницы заново оцениваем создание группы,
+    // чтобы застрявший RT.groupCreated не блокировал авто-создание боя.
+    RT.groupCreated = false;
+    RT.groupCreatedAt = 0;
+    save(LS.rt, RT);
     createUI();
     if (panel) ensureSoloBlock(panel);
     loadCFGToUI();
