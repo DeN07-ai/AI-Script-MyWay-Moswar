@@ -784,7 +784,7 @@
 };
 
 const MODULES = [
-      { id: 'raids', name: 'Рейды', icon: ICON_SVG.raids, desc: 'Циклы, фарм, акционный режим и сильный босс. Старт боя — через Companion.', version: '6.27' },
+      { id: 'raids', name: 'Рейды', icon: ICON_SVG.raids, desc: 'Циклы, фарм, акционный режим и сильный босс.', version: '6.27', isDemo: true },
       { id: 'rat', name: 'Крысопровод', icon: ICON_SVG.rat, desc: 'Автокрысы +акция (руда/дроп) +двойные спуски +тёмный тоннель +лабуба', version: '1.9.5' },
       { id: 'neft', name: 'Нефтепровод', icon: ICON_SVG.neft, desc: 'Автонефть +шникерсы+партбиллеты+акция+мини игры+патруль', version: '3.8' },
       { id: 'dungeon', name: 'Подземка', icon: '<img src="/@/images/pers/obama.png" title="">', desc: 'групповая подземка авто+циклы + одиночная', version: '1.3.21' },
@@ -4676,183 +4676,18 @@ const MODULES = [
                 el.offsetParent !== null;
         }
 
-        /* ---------------- MYWAY COMPANION (аппаратный клик) ----------------
-         *
-         * Игра проверяет event.isTrusted у клика по кнопке боя. Событие,
-         * рождённое внутри JS, всегда isTrusted === false, и сервер отвергает
-         * такой старт. Поэтому клик выполняет внешний локальный процесс —
-         * companion/companion.js (порт 127.0.0.1:3999). Скрипт только сообщает
-         * ему координаты кнопки, а само событие приходит от ОС/браузерного
-         * процесса, поэтому является настоящим.
-         *
-         * ВАЖНО: если Companion недоступен, делать синтетический клик нельзя —
-         * это заведомо отвергнутый запрос на сервер. В этом случае старт боя
-         * просто не выполняется, а пользователю показывается понятная подсказка.
-         */
-
-        const COMPANION_URL = "http://127.0.0.1:3999";
-        const COMPANION_STATUS_TTL = 20000;
-
-        let companionState = { checkedAt: 0, ok: false, clickReady: false, detail: null };
-
-        function isWindowsClient() {
-            return /Windows|Win32|Win64/i.test(
-                String((navigator.userAgent || "") + " " + (navigator.platform || ""))
-            );
-        }
-
-        function companionLaunchHint() {
-            if (isWindowsClient()) {
-                return "Скачайте папку companion и дважды щёлкните start-companion-win.bat. " +
-                    "Нужен Node.js 22 или новее: https://nodejs.org/en/download";
-            }
-            return "Нужно запустить MyWay Moswar Companion (companion/start-companion-mac.sh)";
-        }
-
-        function companionRequest(path, method, payload, timeoutMs) {
-            return new Promise((resolve) => {
-                if (typeof GM_xmlhttpRequest !== "function") {
-                    return resolve({ ok: false, error: "no_gm_xhr" });
-                }
-                try {
-                    GM_xmlhttpRequest({
-                        method: method,
-                        url: COMPANION_URL + path,
-                        headers: { "Content-Type": "application/json" },
-                        data: payload ? JSON.stringify(payload) : undefined,
-                        timeout: timeoutMs,
-                        onload: function (res) {
-                            try {
-                                resolve({ ok: true, data: JSON.parse(res.responseText) });
-                            } catch (_) {
-                                resolve({ ok: false, error: "bad_json" });
-                            }
-                        },
-                        onerror: function () { resolve({ ok: false, error: "offline" }); },
-                        ontimeout: function () { resolve({ ok: false, error: "timeout" }); }
-                    });
-                } catch (e) {
-                    resolve({ ok: false, error: e.message });
-                }
-            });
-        }
-
-        /** Проверяем доступность Companion, кэшируя результат на COMPANION_STATUS_TTL. */
-        async function checkCompanion(force) {
-            const now = Date.now();
-            if (!force && now - companionState.checkedAt < COMPANION_STATUS_TTL) return companionState;
-            const r = await companionRequest("/status", "GET", null, 2500);
-            companionState = {
-                checkedAt: now,
-                ok: !!(r && r.ok),
-                clickReady: !!(r && r.ok && r.data && r.data.clickReady),
-                detail: (r && r.data) || null,
-                error: r && r.error
-            };
-            if (!companionState.ok) {
-                botLog("[Companion] не отвечает (" + (companionState.error || "нет ответа") +
-                    "). Аппаратный клик недоступен.");
-            } else if (!companionState.clickReady) {
-                botLog("[Companion] отвечает, но не готов кликать: " +
-                    JSON.stringify({
-                        mode: companionState.detail && companionState.detail.mode,
-                        cdp: companionState.detail && companionState.detail.cdp,
-                        clicker: companionState.detail && companionState.detail.clicker,
-                        axTrusted: companionState.detail && companionState.detail.axTrusted,
-                        chromePid: companionState.detail && companionState.detail.chromePid,
-                        window: companionState.detail && companionState.detail.window
-                    }));
-            }
-            return companionState;
-        }
-
-        function companionClick(clientX, clientY, dpr, hint) {
-            /* window.innerWidth/innerHeight — это CSS-пиксели, они уже зависят
-             * от масштаба вкладки (80% / 100% / 110%). Companion сравнивает их
-             * с реальным размером окна, полученным из Accessibility, и вычисляет
-             * точный масштаб. devicePixelRatio передаём как запасной источник. */
-            const payload = {
-                clientX: clientX,
-                clientY: clientY,
-                dpr: dpr > 0 ? dpr : 1,
-                hint: hint,
-                cssWidth: Math.round(window.innerWidth || 0),
-                cssHeight: Math.round(window.innerHeight || 0),
-                url: location.href,
-                /* Резервный путь для Windows: экранные координаты. На macOS не
-                 * используются — там геометрия берётся из Accessibility. */
-                screenX: Math.round((window.screenX || 0) + clientX * (dpr > 0 ? dpr : 1)),
-                screenY: Math.round((window.screenY || 0) + clientY * (dpr > 0 ? dpr : 1))
-            };
-            return companionRequest("/click", "POST", payload, 4000);
-        }
-
-        function companionHint(btn) {
-            let text = "";
-            try { text = (btn.textContent || btn.value || btn.title || btn.getAttribute("aria-label") || "").trim(); } catch (_) {}
-            return text.slice(0, 80);
-        }
-
         /**
-         * Запуск боя одним-единственным честным способом: просим Companion
-         * кликнуть по центру кнопки. Возвращает "ok" | "no-button" | "no-companion".
+         * Запуск боя: клик по кнопке босса.
+         * Возвращает "ok" | "no-button".
          */
         async function startRaidFightClean(btn) {
             if (!isAvailableBossButton(btn)) {
                 botLog("[BossStart] Кнопка исчезла или недоступна перед стартом");
                 return "no-button";
             }
-
-            for (let attempt = 0; attempt < 4; attempt++) {
-                const point = await waitStableBossPoint(btn);
-                if (!point) {
-                    botLog("[BossStart] Кнопка не на экране — не кликаю мимо");
-                    return "no-button";
-                }
-                btn = point.btn;
-                const clientX = point.x;
-                const clientY = point.y;
-                const dpr = Number(window.devicePixelRatio) || 1;
-
-                const nonce = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-                const mark = [
-                    nonce, clientX, clientY, dpr,
-                    Math.round(window.innerWidth || 0),
-                    Math.round(window.innerHeight || 0),
-                    (document.title || "").replace(/\|/g, " ")
-                ].join("|");
-                document.documentElement.setAttribute("data-mw-click", mark);
-                document.documentElement.setAttribute("data-mw-click-result", "");
-                updateUIStatus("Жду аппаратный клик…");
-                const started = Date.now();
-                let result = "";
-                while (Date.now() - started < 8000) {
-                    result = document.documentElement.getAttribute("data-mw-click-result") || "";
-                    if (result.indexOf(nonce + ",") === 0) break;
-                    await sleep(150);
-                }
-                document.documentElement.removeAttribute("data-mw-click");
-                if (result.indexOf(nonce + ",ok") === 0) {
-                    const bits = result.split(",");
-                    botLog("[BossStart] Аппаратный клик выполнен через Companion (точка: " +
-                        (bits[2] || clientX) + "," + (bits[3] || clientY) + ")");
-                    return "ok";
-                }
-                if (result === nonce + ",off") {
-                    botLog("[BossStart] Кнопка уехала с экрана — жду, пока встанет на место");
-                    await sleep(500);
-                    btn = getBossButton() || btn;
-                    continue;
-                }
-                botLog("[BossStart] Companion не нажал кнопку: " + (result || "нет ответа"));
-                updateUIStatus(result
-                    ? "Аппаратный клик не выполнен — бой не запускаю"
-                    : "Companion не увидел клик. Перезапустите MyWay Moswar Companion.");
-                return "no-companion";
-            }
-            botLog("[BossStart] Кнопка так и не встала на место — бой не запускаю");
-            updateUIStatus("Кнопка уехала с экрана — бой не запускаю");
-            return "no-button";
+            btn.click();
+            botLog("[BossStart] Клик по кнопке босса выполнен");
+            return "ok";
         }
 
        /* ---------------- ULTRA SAFE HOOKS ---------------- */
@@ -6051,14 +5886,6 @@ const MODULES = [
           drainRaidAlerts();
 
           const result = await startRaidFightClean(btn);
-          if (result === "no-companion") {
-              /* Синтетический клик сервер отвергает всегда, поэтому повторять
-               * его бессмысленно и вредно: это лишние провальные запросы боя. */
-              botLog("[BossStart] Аппаратный клик недоступен — останавливаю рейды. " +
-                  "Запустите MyWay Moswar Companion и нажмите «Старт» снова.");
-              stopBot();
-              return "blocked";
-          }
           if (result !== "ok") {
               updateUIStatus("Кнопка старта боя недоступна");
               return "rejected";
@@ -6862,28 +6689,6 @@ const MODULES = [
           updateUIStatus(fromRestore ? "Бот восстановлен" : "Бот запущен");
           updateUIHighlights();
           ModuleSessionRegistry.restartIntervals('raids');
-          if (!fromRestore) companionPreflight();
-      }
-
-      /**
-       * Предполётная проверка Companion. Нужна, чтобы пользователь узнал о
-       * проблеме до первого боя, а не после отказа сервера. Бот при этом не
-       * останавливаем: Companion можно запустить в любой момент.
-       */
-      async function companionPreflight() {
-          const state = await checkCompanion(true);
-          if (state.clickReady) {
-              botLog("[Companion] готов к аппаратным кликам (" +
-                  (state.detail && state.detail.mode) + ")");
-              return;
-          }
-          if (state.ok && isWindowsClient()) {
-              updateUIStatus("⚠ Companion запущен, но не видит окно игры. " +
-                  "Запустите companion\\start-companion-win.bat и войдите в игру в открывшемся окне.");
-              return;
-          }
-          updateUIStatus("⚠ MyWay Companion не готов — бои запускаться не будут. " +
-              companionLaunchHint());
       }
 
       function togglePause() {
@@ -30590,35 +30395,52 @@ if (res.status === 'need_reload') {
           const d = new Date();
           return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
       }
-      function loadDailyProgress() {
-          const key = scheduleDayKey();
-          const state = { date: key, battles: 0 };
-          try {
-              const raw = JSON.parse(localStorage.getItem(LS_DAILY) || 'null');
-              if (raw && raw.date === key) state.battles = Number(raw.battles) || 0;
-          } catch (e) { }
-          return state;
-      }
+       function loadDailyProgress() {
+           const key = scheduleDayKey();
+           const state = { date: key, battles: 0 };
+           try {
+               const raw = JSON.parse(localStorage.getItem(LS_DAILY) || 'null');
+               if (raw && raw.date === key) state.battles = Number(raw.battles) || 0;
+           } catch (e) { }
+           // Сверка с дедуп-списком: счётчик не может быть больше числа уникальных боёв
+           try {
+               const countedRaw = JSON.parse(localStorage.getItem('MYWAY_ARENA_DAILY_COUNTED_V1') || 'null');
+               if (countedRaw && countedRaw.date === key && Array.isArray(countedRaw.ids)) {
+                   if (state.battles > countedRaw.ids.length) {
+                       state.battles = countedRaw.ids.length;
+                       saveDailyProgress(state);
+                   }
+               }
+           } catch (e) { }
+           return state;
+       }
       function saveDailyProgress(state) {
           try { localStorage.setItem(LS_DAILY, JSON.stringify(state)); } catch (e) { }
       }
-      function registerBattleToday(fightId) {
-          const key = 'MYWAY_ARENA_DAILY_COUNTED_V1';
-          let counted = [];
-          try { counted = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { }
-          if (!Array.isArray(counted)) counted = [];
-          if (fightId && counted.indexOf(String(fightId)) >= 0) {
-              return loadDailyProgress();
-          }
-          const state = loadDailyProgress();
-          state.battles = (state.battles || 0) + 1;
-          saveDailyProgress(state);
-          if (fightId) {
-              counted.push(String(fightId));
-              try { localStorage.setItem(key, JSON.stringify(counted.slice(-100))); } catch (e) { }
-          }
-          return state;
-      }
+       function registerBattleToday(fightId) {
+           const key = 'MYWAY_ARENA_DAILY_COUNTED_V1';
+           const dayKey = scheduleDayKey();
+           let stored = null;
+           try { stored = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { }
+           let counted = [];
+           if (stored && stored.date === dayKey && Array.isArray(stored.ids)) counted = stored.ids;
+           const fid = fightId ? String(fightId) : '';
+           if (fid && counted.indexOf(fid) >= 0) {
+               aLog('Дневной учёт: бой ' + fid + ' уже засчитан, повторное начисление пропущено');
+               return loadDailyProgress();
+           }
+           if (!fid) {
+               aLog('Дневной учёт: нет fightId, начисление пропущено');
+               return loadDailyProgress();
+           }
+           const state = loadDailyProgress();
+           state.battles = (state.battles || 0) + 1;
+           saveDailyProgress(state);
+           counted.push(fid);
+           try { localStorage.setItem(key, JSON.stringify({ date: dayKey, ids: counted.slice(-100) })); } catch (e) { }
+           aLog('Дневной учёт: бой ' + fid + ' засчитан. Итого за день: ' + state.battles);
+           return state;
+       }
       function scheduledTimeToday() {
           const parts = String(cfg.scheduleTime || '11:15').split(':');
           const h = Number(parts[0]) || 0;
@@ -30637,14 +30459,16 @@ if (res.status === 'need_reload') {
               clearTimeout(timeoutId);
           }
       }
-      function scheduleBlocked() {
-          const perDay = Number(cfg.battlesPerDay) || 0;
-          if (perDay <= 0) return null;
-          const today = loadDailyProgress();
-          if (today.battles >= perDay) return 'Лимит боёв за день исчерпан (' + today.battles + '/' + perDay + ')';
-          if (Date.now() < scheduledTimeToday()) return 'Ждём расписание: ' + (cfg.scheduleTime || '11:15');
-          return null;
-      }
+       function scheduleBlocked() {
+           const perDay = Number(cfg.battlesPerDay) || 0;
+           const today = loadDailyProgress();
+           const pending = 0;
+           aLog('Допуск к записи: источник=MYWAY_ARENA_DAILY_V1, подтверждённые бои за день=' + today.battles + ', доступно=' + Math.max(0, perDay - today.battles) + ', лимит=' + perDay + ', ожидающих=' + pending + ', решение=' + (today.battles >= perDay ? 'ЗАПРЕЩЕНО' : 'РАЗРЕШЕНО'));
+           if (perDay <= 0) return null;
+           if (today.battles >= perDay) return 'Лимит боёв за день исчерпан (' + today.battles + '/' + perDay + ')';
+           if (Date.now() < scheduledTimeToday()) return 'Ждём расписание: ' + (cfg.scheduleTime || '11:15');
+           return null;
+       }
       function fightId() {
           const m = (location.pathname || '').match(/\/fight\/(\d+)/);
           return m ? m[1] : '';
