@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MoswarBot by MY WAY DEN
 // @namespace    MY WAY
-// @version      4.8
+// @version      4.9
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -68,11 +68,10 @@
    *  ДОСТУП И НАСТРОЙКИ
    *******************************************************/
 
-   const SecurityContext = (function() {
-       const ROOT_NICKS = ['DEN', 'Casper'];
-       const CLAN_IDS = ['22487', '1327', '11899'];
+    const SecurityContext = (function() {
+        const ROOT_NICKS = ['DEN', 'Casper'];
 
-      // Telegram игрока: хранилище Tampermonkey, не код и не git
+       // Telegram игрока: хранилище Tampermonkey, не код и не git
       let _cfg = { tgToken: '', tgChatId: '' };
       const _gmGet = (k, d) => {
           try { if (typeof GM_getValue === 'function') return GM_getValue(k, d); } catch (e) {}
@@ -98,19 +97,12 @@
 
       const _homeClan = localStorage.getItem('moswar_bot_home_clan_id');
 
-      const ctx = {
-          isRoot: (name) => ROOT_NICKS.includes(name),
-          isClan: (id) => {
-              const list = CLAN_IDS.slice();
-              if (_homeClan) list.push(_homeClan);
-              return list.includes(String(id));
-          },
-          get tgToken() { return _cfg.tgToken; },
+       const ctx = {
+           isRoot: (name) => ROOT_NICKS.includes(name),
+           get tgToken() { return _cfg.tgToken; },
           set tgToken(v) { _cfg.tgToken = v; this._save(); },
-          get tgChatId() { return _cfg.tgChatId; },
-          set tgChatId(v) { _cfg.tgChatId = v; this._save(); },
-          whitelistUrl: 'https://raw.githubusercontent.com/DeN07-ai/AI-Script-MyWay-Moswar/refs/heads/main/whitelist.txt',
-          allowedPlayerIds: [],
+           get tgChatId() { return _cfg.tgChatId; },
+           set tgChatId(v) { _cfg.tgChatId = v; this._save(); },
           _save: () => {
               if (typeof GM_setValue === 'function') {
                   _gmSet('mw_tg_token', _cfg.tgToken || '');
@@ -119,9 +111,7 @@
               } else {
                   try { localStorage.setItem('moswar_bot_config_admin', JSON.stringify(_cfg)); } catch (e) {}
               }
-          },
-          root: ROOT_NICKS.slice(),
-          clan: ['22487', '1327', _homeClan].filter(Boolean)
+          }
       };
 
       return Object.freeze(ctx);
@@ -282,46 +272,9 @@
       if (typeof scheduleHubFit === 'function') scheduleHubFit(60);
   }
 
-  function parseWhitelistIds(text) {
-      const ids = [];
-      String(text || '').split(/\r?\n/).forEach((line) => {
-          line = String(line).replace(/#.*$/, '').trim();
-          if (/^\d+$/.test(line)) ids.push(line);
-      });
-      return ids;
-  }
-
-  function extraAllowedIds() {
-      const fromFile = parseWhitelistIds(localStorage.getItem('den_bot_whitelist') || '');
-      const hardcoded = (ADMIN.allowedPlayerIds || []).map(String);
-      return [...new Set([...hardcoded, ...fromFile])];
-  }
-
-  async function refreshWhitelist(force) {
-      const url = ADMIN.whitelistUrl;
-      if (!url) return false;
-      const cached = localStorage.getItem('den_bot_whitelist');
-      const lastUpdate = localStorage.getItem('den_bot_whitelist_ts');
-      if (!force && cached && lastUpdate && Date.now() - parseInt(lastUpdate, 10) < 60 * 60 * 1000) {
-          return true;
-      }
-      try {
-          const response = await crossFetch(url);
-          if (!response.ok) return false;
-          const text = await response.text();
-          localStorage.setItem('den_bot_whitelist', text);
-          localStorage.setItem('den_bot_whitelist_ts', Date.now().toString());
-          return true;
-      } catch (e) {
-          console.warn('[MoswarBot] WhiteList: не удалось обновить', e);
-          return false;
-      }
-  }
-
   async function checkSecurity() {
-     // Сразу обновляем заголовок, чтобы убрать "Загрузка..."
-     updateHubHeader();
-      await refreshWhitelist(false);
+      // Сразу обновляем заголовок, чтобы убрать "Загрузка..."
+      updateHubHeader();
 
       // Игровой контекст: при @grant window !== страница, нужен unsafeWindow
       const pageWin = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
@@ -459,103 +412,12 @@
           console.log(`[MoswarBot] ID "домашнего" клана установлен: ${clanInfo.id}`);
       }
 
-      // 3. Проверка на КЛАН
-      if (clanInfo.id && SecurityContext.isClan(clanInfo.id)) {
-          authState.isMember = true;
-          authState.authorized = true;
-      }
+       // 4. Авторизация открыта для всех игроков Moswar
+       authState.authorized = true;
+       authState.blocked = false;
+       authState.blockReason = '';
 
-      // 4. Гостевые ID: hardcoded + whitelist.txt с GitHub
-      if (!authState.authorized && myId && extraAllowedIds().includes(String(myId))) {
-          authState.authorized = true;
-          console.log(`[MoswarBot] Игрок ${authState.playerName} авторизован через whitelist`);
-      }
-
-      // 5. БЛОКИРОВКА: Только кланы MyWay (22487, 1327) и ROOT (DEN)
-      if (!authState.authorized) {
-          const clanName = authState.clanName || 'Неизвестный';
-          const playerName = authState.playerName || 'Неизвестный игрок';
-          const unknownPlayer = !authState.playerName || authState.playerName === 'Unknown';
-          const unknownClan = !clanInfo.id;
-
-          // Игрок/клан ещё не прогрузились — НЕ перекрываем игру чёрным экраном
-          if (unknownPlayer && unknownClan) {
-              authState.blocked = true;
-              authState.blockReason = 'not_detected';
-              console.warn('[MoswarBot] Игрок/клан не определены — бот выключен, игра не блокируется');
-              return;
-          }
-
-          // Уведомляем админа
-          Utils.sendTelegram(
-              `🚫 <b>ACCESS DENIED</b>\n\n` +
-              `👤 <b>Player:</b> ${playerName}\n` +
-              `🏰 <b>Clan:</b> ${clanName}\n` +
-              `🆔 <b>ID:</b> ${myId || 'Unknown'}\n` +
-              `⛔ Доступ ограничен — только кланы 22487 и 1327`
-          );
-
-          // Показываем блокирующее окно
-          const overlay = document.createElement('div');
-          overlay.id = 'mw-clan-block-overlay';
-          overlay.style.cssText = `
-              position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-              background: rgba(0, 0, 0, 0.92); z-index: 999999999;
-              display: flex; align-items: center; justify-content: center;
-              backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-          `;
-          overlay.innerHTML = `
-              <div style="
-                  background: linear-gradient(135deg, rgba(30, 35, 50, 0.95), rgba(20, 25, 35, 0.98));
-                  border: 2px solid rgba(255, 82, 82, 0.4);
-                  border-radius: 24px;
-                  padding: 30px 35px;
-                  max-width: 450px;
-                  text-align: center;
-                  color: #fff;
-                  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8), 0 0 30px rgba(255, 82, 82, 0.15);
-              ">
-                  <div style="font-size: 48px; margin-bottom: 15px;">🛡️</div>
-                  <div style="
-                      font-size: 18px;
-                      font-weight: 700;
-                      margin-bottom: 15px;
-                      color: #ff5252;
-                      letter-spacing: 0.5px;
-                  ">К сожалению Вы не являетесь частью нашей семьи</div>
-                  <div style="
-                      font-size: 16px;
-                      color: rgba(255, 255, 255, 0.9);
-                      line-height: 1.5;
-                      margin-bottom: 20px;
-                  ">Вы состоите в ином клане, доступ ограничен!</div>
-                  <div style="
-                      font-size: 11px;
-                      color: rgba(255, 255, 255, 0.5);
-                      padding-top: 15px;
-                      border-top: 1px solid rgba(255, 255, 255, 0.1);
-                  ">Скрипт доступен только игрокам кланов<br>
-                  <b style="color: #81c784;">MyWay (22487)</b> и <b style="color: #81c784;">1327</b><br><br>
-                  Для получения доступа обратитесь к <b style="color: #ffca28;">DEN</b></div>
-              </div>
-          `;
-          document.body.appendChild(overlay);
-
-          // Полная блокировка: предотвращаем любые действия
-          document.addEventListener('click', (e) => e.preventDefault(), true);
-          document.addEventListener('keydown', (e) => {
-              if (e.key !== 'F12' && e.key !== 'Escape') e.preventDefault();
-          });
-
-          // Устанавливаем флаг блокировки
-          authState.blocked = true;
-          authState.blockReason = 'not_in_clan';
-
-          console.warn(`Доступ запрещён для игрока ${playerName} (клан: ${clanName})`);
-          return; // Прерываем инициализацию
-      }
-
-      updateHubHeader();
+       updateHubHeader();
   }
 
 
@@ -4414,7 +4276,6 @@ const MODULES = [
           <div class="mw-settings-line mw-settings-note">Параметры боёв пока в панелях модулей (Рейды, Подземка, ОМОН).</div>
         </div>
         <div class="mw-seg-pane" data-seg-pane="other" style="display:none;">
-          <div class="mw-update-whitelist mw-apply mw-apply-secondary"><span>Обновить WhiteList</span></div>
         </div>
         <div class="mw-back-settings">Назад</div>
     </div>
@@ -4493,40 +4354,32 @@ const MODULES = [
               scheduleHubFit(350);
           };
       }
-      if (saveSettingsBtn) {
-          saveSettingsBtn.onclick = (e) => {
-              e.stopPropagation();
-              const token = document.getElementById('mw-set-token').value.trim();
-              const chatid = document.getElementById('mw-set-chatid').value.trim();
-              ADMIN.tgToken = token;
-              ADMIN.tgChatId = chatid;
-              initTelegramControl();
-              const span = saveSettingsBtn.querySelector('span');
-              const oldText = span.textContent;
-              span.textContent = 'Сохранено!';
-              setTimeout(() => {
-                  span.textContent = oldText;
-                  viewSettings.style.display = 'none';
-                  viewMain.style.display = 'block';
-                  scheduleHubFit(350);
-              }, 800);
-          };
-      }
+       if (saveSettingsBtn) {
+           saveSettingsBtn.onclick = (e) => {
+               e.stopPropagation();
+               if (!SecurityContext.isRoot(authState.playerName)) {
+                   const span = saveSettingsBtn.querySelector('span');
+                   if (span) { const old = span.textContent; span.textContent = 'Только ROOT (DEN)'; setTimeout(() => { span.textContent = old; }, 1200); }
+                   return;
+               }
+               const token = document.getElementById('mw-set-token').value.trim();
+               const chatid = document.getElementById('mw-set-chatid').value.trim();
+               ADMIN.tgToken = token;
+               ADMIN.tgChatId = chatid;
+               initTelegramControl();
+               const span = saveSettingsBtn.querySelector('span');
+               const oldText = span.textContent;
+               span.textContent = 'Сохранено!';
+               setTimeout(() => {
+                   span.textContent = oldText;
+                   viewSettings.style.display = 'none';
+                   viewMain.style.display = 'block';
+                   scheduleHubFit(350);
+               }, 800);
+           };
+       }
 
-      const updateWhitelistBtn = hub.querySelector('.mw-update-whitelist');
-      if (updateWhitelistBtn) {
-          updateWhitelistBtn.onclick = async (e) => {
-              e.stopPropagation();
-              const span = updateWhitelistBtn.querySelector('span');
-              const oldText = span.textContent;
-              span.textContent = 'Обновляю…';
-              const ok = await refreshWhitelist(true);
-              span.textContent = ok ? 'Список обновлён' : 'Не удалось';
-              setTimeout(() => { span.textContent = oldText; }, 1200);
-          };
-      }
-
-      if (layoutToggle) {
+       if (layoutToggle) {
           layoutToggle.onclick = (e) => {
               e.stopPropagation();
               layout = layout === 'vertical' ? 'horizontal' : 'vertical';
@@ -30300,7 +30153,7 @@ if (res.status === 'need_reload') {
           strategy: 'rampart',
           maxFightsWeek: 50,
           scheduleTime: '11:15',
-          battlesPerDay: 1,
+          battlesPerDay: 30,
           tgNotify: true
       };
       try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } catch (e) { }
@@ -30375,6 +30228,7 @@ if (res.status === 'need_reload') {
           lastDefendZones: [0, 0],
           backgroundNextAllowedAt: 0,
           backgroundInFlight: false,
+          backgroundInFlightAt: 0,
           backgroundFailures: 0,
           backgroundLastLogAt: 0,
           registrationSource: '',
@@ -30411,22 +30265,25 @@ if (res.status === 'need_reload') {
       function persistWaitingState() {
           if (A.phase === 'waiting_registration') {
               try {
-                  sessionStorage.setItem(LS_WAITING, JSON.stringify({
+                  const payload = JSON.stringify({
                       phase: A.phase,
                       nextRegistrationAt: Number(A.nextRegistrationAt) || 0,
                       savedAt: Date.now()
-                  }));
+                  });
+                  sessionStorage.setItem(LS_WAITING, payload);
+                  localStorage.setItem(LS_WAITING, payload);
                   A.waitingPersisted = true;
               } catch (e) { }
           } else if (A.waitingPersisted) {
               try { sessionStorage.removeItem(LS_WAITING); } catch (e) { }
+              try { localStorage.removeItem(LS_WAITING); } catch (e) { }
               A.waitingPersisted = false;
           }
       }
 
       function restoreWaitingState() {
           let saved = null;
-          try { saved = JSON.parse(sessionStorage.getItem(LS_WAITING) || 'null'); } catch (e) { }
+          try { saved = JSON.parse(sessionStorage.getItem(LS_WAITING) || localStorage.getItem(LS_WAITING) || 'null'); } catch (e) { }
           if (!saved || saved.phase !== 'waiting_registration') return;
           if (A.run !== 'run') return;
           if (onFightPage()) return;
@@ -30745,10 +30602,21 @@ if (res.status === 'need_reload') {
       function saveDailyProgress(state) {
           try { localStorage.setItem(LS_DAILY, JSON.stringify(state)); } catch (e) { }
       }
-      function registerBattleToday() {
+      function registerBattleToday(fightId) {
+          const key = 'MYWAY_ARENA_DAILY_COUNTED_V1';
+          let counted = [];
+          try { counted = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { }
+          if (!Array.isArray(counted)) counted = [];
+          if (fightId && counted.indexOf(String(fightId)) >= 0) {
+              return loadDailyProgress();
+          }
           const state = loadDailyProgress();
           state.battles = (state.battles || 0) + 1;
           saveDailyProgress(state);
+          if (fightId) {
+              counted.push(String(fightId));
+              try { localStorage.setItem(key, JSON.stringify(counted.slice(-100))); } catch (e) { }
+          }
           return state;
       }
       function scheduledTimeToday() {
@@ -30757,6 +30625,17 @@ if (res.status === 'need_reload') {
           const m = Number(parts[1]) || 0;
           const d = new Date();
           return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m, 0, 0).getTime();
+      }
+      // Fetch с таймаутом: защита от зависших запросов
+      async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+          try {
+              const res = await fetch(url, { ...options, signal: controller.signal });
+              return res;
+          } finally {
+              clearTimeout(timeoutId);
+          }
       }
       function scheduleBlocked() {
           const perDay = Number(cfg.battlesPerDay) || 0;
@@ -31378,7 +31257,7 @@ if (res.status === 'need_reload') {
           return 'Жду расписание Арены.';
       }
       async function requestArenaStatus() {
-          const res = await fetch('/alley/arena-status/?queued=0', { credentials: 'same-origin', cache: 'no-store' });
+          const res = await fetchWithTimeout('/alley/arena-status/?queued=0', { credentials: 'same-origin', cache: 'no-store' });
           if (!res || !res.ok) throw new Error('HTTP ' + (res && res.status ? res.status : 'unknown'));
           const data = await res.json();
           if (!data || typeof data !== 'object' || !data.schedule || typeof data.schedule !== 'object') {
@@ -31416,7 +31295,7 @@ if (res.status === 'need_reload') {
           A.forceStatsUpdate = false;
           try {
               // Получаем статус Арены через API (работает с любой страницы)
-              const statusRes = await fetch('/alley/arena-status/?queued=0', { credentials: 'same-origin', cache: 'no-store' });
+              const statusRes = await fetchWithTimeout('/alley/arena-status/?queued=0', { credentials: 'same-origin', cache: 'no-store' });
               if (!statusRes || !statusRes.ok) throw new Error('HTTP ' + (statusRes && statusRes.status ? statusRes.status : 'unknown'));
               const statusData = await statusRes.json();
               aLog('Статистика API ответ: ' + JSON.stringify(statusData).slice(0, 500));
@@ -31424,7 +31303,7 @@ if (res.status === 'need_reload') {
               // Получаем доску Арены через фоновый запрос HTML /alley/
               let boardData = null;
               try {
-                  const boardRes = await fetch('/alley/', { credentials: 'same-origin', cache: 'no-store' });
+                  const boardRes = await fetchWithTimeout('/alley/', { credentials: 'same-origin', cache: 'no-store' });
                   if (boardRes && boardRes.ok) {
                       const html = await boardRes.text();
                       boardData = boardFromHtml(html);
@@ -31842,6 +31721,11 @@ if (res.status === 'need_reload') {
       }
 
       async function arenaBackgroundTick() {
+          // Watchdog: сбрасываем зависший backgroundInFlight через 30 секунд
+          if (A.backgroundInFlight && A.backgroundInFlightAt && Date.now() - A.backgroundInFlightAt > 30000) {
+              A.backgroundInFlight = false;
+              A.backgroundInFlightAt = 0;
+          }
           if (A.phase !== 'waiting_registration' || !isLive() || A.backgroundInFlight) return false;
           const board = readArenaBoard();
           updateArenaDisplay(board, A.server);
@@ -31849,6 +31733,7 @@ if (res.status === 'need_reload') {
           const now = Date.now();
           if (now < A.backgroundNextAllowedAt) return false;
           A.backgroundInFlight = true;
+          A.backgroundInFlightAt = now;
           try {
               const data = await fetchArenaStatusLive(false);
               if (A.phase !== 'waiting_registration' || !isLive()) return false;
@@ -31876,6 +31761,7 @@ if (res.status === 'need_reload') {
               return false;
           } finally {
               A.backgroundInFlight = false;
+              A.backgroundInFlightAt = 0;
           }
       }
       function releaseStuckBusy() {
@@ -31960,7 +31846,7 @@ if (res.status === 'need_reload') {
           body.set('action', 'join_arena_fight');
           body.set('ajax', '1');
           picked.forEach(code => body.append('buffs[]', code));
-          const res = await fetch('/fight/', {
+          const res = await fetchWithTimeout('/fight/', {
               method: 'POST',
               credentials: 'same-origin',
               headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
@@ -31971,7 +31857,7 @@ if (res.status === 'need_reload') {
       }
 
       async function pollFightUrl() {
-          const res = await fetch('/alley/arena-status/?queued=1', { credentials: 'same-origin', cache: 'no-store' });
+          const res = await fetchWithTimeout('/alley/arena-status/?queued=1', { credentials: 'same-origin', cache: 'no-store' });
           const data = await res.json();
           if (data && data.fightUrl) {
               aLog('Бой создан, открываю ринг');
@@ -32005,7 +31891,7 @@ if (res.status === 'need_reload') {
           const wins = (text.match(/(\d+)\s*из\s*35\s*побед/) || [])[1];
           if (week) stats.fights = Number(week) || stats.fights;
           if (wins) stats.wins = Number(wins) || stats.wins;
-          const daily = registerBattleToday();
+          const daily = registerBattleToday(id);
           aLog('Боёв за день: ' + daily.battles + ' / ' + (cfg.battlesPerDay || '—'));
           const me = sideName('.group1') || 'Ты';
           const opp = sideName('.group2') || 'соперник';
@@ -32630,7 +32516,7 @@ if (res.status === 'need_reload') {
           const alpineOpen = !!obj.canJoin && !!sched.open;
           const isQueued = serverQueued || !!obj.isQueued;
           const windowOpen = haveServer ? serverOpen : alpineOpen;
-          const tickets = (data && typeof data.tickets === 'number') ? data.tickets : Number(obj.playerTicketsAmount);
+          const tickets = (data && typeof data.tickets === 'number') ? data.tickets : (A.lastStatsData && typeof A.lastStatsData.tickets === 'number' ? A.lastStatsData.tickets : Number(obj.playerTicketsAmount));
           const place = A.lastPlace != null ? A.lastPlace : (data && data.ratingPlace ? data.ratingPlace : (obj.playerRatingPlace || obj.ratingPlace || null));
           const points = A.lastPoints != null ? A.lastPoints : (data && data.ratingPoints ? data.ratingPoints : (obj.playerRatingPoints || obj.ratingPoints || obj.points || null));
           A.bag = readBag();
@@ -33358,10 +33244,12 @@ if (A.phase === 'registering') {
               releaseStuckBusy();
 
               const path = location.pathname || '';
-              // Не логируем каждый тик на неаренных страницах (например, /neftlenin/)
-              // когда модуль не занят и не ждёт регистрации
+              // Пропускаем тик на не-арена страницах, только если модуль не в активной фазе.
+              // Активные фазы (waiting_registration, registration_available, wait_window, registering,
+              // registered, wait_fight) требуют продолжения работы даже на других страницах.
               const isArenaRelated = path.includes('/fight/') || path.includes('/arena/') || path.includes('/garage/') || path.includes('/player/') || path.includes('/alley/');
-              if (!isArenaRelated && A.phase !== 'waiting_registration' && !A.busy) {
+              const activePhases = ['waiting_registration', 'registration_available', 'wait_window', 'registering', 'registered', 'wait_fight'];
+              if (!isArenaRelated && activePhases.indexOf(A.phase) === -1 && !A.busy) {
                   return;
               }
               aLog('Тик: фаза=' + A.phase + ', путь=' + path + ', busy=' + A.busy + ', stepSent=' + A.stepSent + ', arenaPrepReady=' + A.arenaPrepReady + ', arenaPrepVerified=' + A.arenaPrepVerified);
@@ -33940,7 +33828,7 @@ if (A.phase === 'registering') {
             <button class="arena-carousel-btn" id="arena-carousel-right">›</button>
           </div>
         <div id="mw-arena-menu" style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
-          <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--arena-text-primary);"><span class="label-text" style="font-size:10px;color:var(--arena-text-secondary);margin-right:4px;">Боев/день:</span><select id="arena-cfg-battlesday" class="mw-input" style="width:64px;padding:3px 6px;font-size:11px;border-radius:6px;border:1px solid var(--arena-border);background:var(--arena-surface);color:var(--arena-text-primary);"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option></select></div>
+          <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--arena-text-primary);"><span class="label-text" style="font-size:10px;color:var(--arena-text-secondary);margin-right:4px;">Боев/день:</span><select id="arena-cfg-battlesday" class="mw-input" style="width:64px;padding:3px 6px;font-size:11px;border-radius:6px;border:1px solid var(--arena-border);background:var(--arena-surface);color:var(--arena-text-primary);"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option><option value="24">24</option><option value="25">25</option><option value="26">26</option><option value="27">27</option><option value="28">28</option><option value="29">29</option><option value="30">30</option></select></div>
           <button id="arena-cfg-autobuffs" type="button" class="mw-arena-bringer" title="Приёмы режима"><img src="/@/images/obj/arena/items/17.png" alt="Приёмы"><span>Приёмы</span></button>
           <button id="arena-cfg-autoreward" type="button" class="mw-arena-bringer" title="Личная награда"><img src="/@/images/obj/arena/items/2.png" alt="Награда"><span>Награда</span></button>
         </div>
