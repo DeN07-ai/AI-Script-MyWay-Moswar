@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MoswarBot by MY WAY DEN
 // @namespace    MY WAY
-// @version      4.10
+// @version      5.0
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -29827,7 +29827,7 @@ if (res.status === 'need_reload') {
           6: 'Нокаут!', 7: 'Зеркало', 8: 'Защитная Серия', 9: 'Пластырь', 10: 'Берсерк', 11: 'Гомеопатия',
           12: 'Ловкач', 13: 'Запрет критов', 14: 'Допинг', 15: 'Глухая оборона', 16: 'Запас прочности',
           17: 'Закалка', 18: 'Стартовый натиск', 19: 'Таран', 20: 'Кровоточащая рана', 21: 'Вампиризм',
-          22: 'Чужая сила', 23: 'Ответ тяжеловесу'
+          22: 'Чужая сила', 23: 'Ответ тяжеловесу', 24: 'Несгораемая серия'
       };
 
       // Каталог усилений Арены с известными эффектами и ограничениями.
@@ -29855,7 +29855,8 @@ if (res.status === 'need_reload') {
           'arena_item20': { num: 20, name: 'Кровоточащая рана',effect: 'Дополнительный урон со временем',         type: 'damage_amp',    exclusive: [], conflicts: [] },
           'arena_item21': { num: 21, name: 'Вампиризм',        effect: 'Восстановление здоровья при ударе',      type: 'heal',          exclusive: [], conflicts: [] },
           'arena_item22': { num: 22, name: 'Чужая сила',       effect: 'Использование характеристик соперника',   type: 'special',       exclusive: [], conflicts: [] },
-          'arena_item23': { num: 23, name: 'Ответ тяжеловесу', effect: 'Бонус против тяжёлого соперника',        type: 'special',       exclusive: [], conflicts: [] }
+          'arena_item23': { num: 23, name: 'Ответ тяжеловесу', effect: 'Бонус против тяжёлого соперника',        type: 'special',       exclusive: [], conflicts: [] },
+          'arena_item24': { num: 24, name: 'Несгораемая серия', effect: 'Серия побед не сгорает при поражении (≥90% ходов)', type: 'special', exclusive: [], conflicts: [] }
       };
 
       const ZONES = [
@@ -29869,83 +29870,109 @@ if (res.status === 'need_reload') {
       // Глухая оборона не стоит рядом с Тараном и натиском: первые четыре хода она режет урон обеих сторон.
       // Допинг не стоит рядом с Запасом прочности: свой запас растёт, и запас на 7-м ходе может не включиться.
       // Берсерк не стоит рядом с Пластырем: лечение поднимает жизни выше порога.
-      const STRATS = {
+      // Активные режимы (в карусели): plain, chameleon, adaptive.
+      // Остальные 8 пресетов перенесены в ARENA_PRESETS — Хамелеон использует их как знания
+      // о том, какие баффы с какими сочетаются и конфликтуют, но не выводит их в карусель.
+      const ARENA_PRESETS = {
           rampart: {
               title: 'Закалка и Таран',
               buffs: [17, 8, 3, 19, 11],
               reserve: [13, 18, 2],
               plan: 'stubborn',
-              hint: 'Броня, серия блоков, пробой на третьем ударе и таран в это окно'
+              hint: 'Броня, серия блоков, пробой на третьем ударе и таран в это окно',
+              conflicts: { 15: [18, 19], 14: [16], 9: [10], 10: [9] }
           },
           early: {
               title: 'Ранний удар',
               buffs: [19, 18, 3, 13, 20],
               reserve: [11, 6],
               plan: 'early',
-              hint: 'Таран и натиск в первые ходы, пробой, если зону закрыли'
+              hint: 'Таран и натиск в первые ходы, пробой, если зону закрыли',
+              conflicts: { 15: [18, 19], 14: [16], 9: [10], 10: [9] }
           },
           knockout: {
               title: 'Нокаут',
               buffs: [6, 18, 19, 20, 11],
               reserve: [13, 21],
               plan: 'knockout',
-              hint: 'Два попадания подряд, затем удар сквозь блок'
+              hint: 'Два попадания подряд, затем удар сквозь блок',
+              conflicts: { 15: [18, 19], 14: [16], 9: [10], 10: [9] }
           },
           fortress: {
               title: 'Длинная защита',
               buffs: [17, 8, 2, 12, 11],
               reserve: [13, 22, 4],
               plan: 'cover',
-              hint: 'Броня, серия блоков, автоблок и уворот на длинный бой'
+              hint: 'Броня, серия блоков, автоблок и уворот на длинный бой',
+              conflicts: { 15: [18, 19], 14: [16], 9: [10], 10: [9] }
           },
           mirror: {
               title: 'Зеркало',
               buffs: [7, 2, 8, 22, 23],
               reserve: [12, 13, 17],
               plan: 'mirror',
-              hint: 'Первые ходы зеркалом, дальше автоблок, чужая сила и ответ'
-          },
-          plain: {
-              title: 'Без усилений',
-              buffs: [],
-              reserve: [],
-              plan: 'plain',
-              hint: 'В бой без приёмов. Удар ищет открытую зону и не стоит в падающей'
-          },
-          chameleon: {
-              title: 'Хамелеон',
-              buffs: [],
-              reserve: [],
-              plan: 'chameleon',
-              hint: 'Анализирует противника перед боем и подбирает усиления от 1 до 5'
+              hint: 'Первые ходы зеркалом, дальше автоблок, чужая сила и ответ',
+              conflicts: { 15: [18, 19], 14: [16], 9: [10], 10: [9] }
           },
           deaf: {
               title: 'Глухая оборона',
               buffs: [15, 17, 13, 8, 11],
               reserve: [2, 12, 16],
               plan: 'cover',
-              hint: 'Первые четыре хода тише, затем броня и срез лечения'
+              hint: 'Первые четыре хода тише, затем броня и срез лечения',
+              conflicts: { 15: [18, 19], 14: [16], 9: [10], 10: [9] }
           },
           heal: {
               title: 'Лечение',
               buffs: [9, 14, 5, 17, 11],
               reserve: [8, 13, 2],
               plan: 'cover',
-              hint: 'Пластырь, допинг и списание, чужое лечение срезается'
+              hint: 'Пластырь, допинг и списание, чужое лечение срезается',
+              conflicts: { 15: [18, 19], 14: [16], 9: [10], 10: [9] }
           },
           berserk: {
               title: 'Берсерк',
               buffs: [10, 3, 4, 17, 11],
               reserve: [8, 13, 6],
               plan: 'stubborn',
-              hint: 'Ниже 30% жизни удар сильнее, пробой и рост урона к длинному бою'
+              hint: 'Ниже 30% жизни удар сильнее, пробой и рост урона к длинному бою',
+              conflicts: { 15: [18, 19], 14: [16], 9: [10], 10: [9] }
           },
           heavy: {
               title: 'Запас прочности',
               buffs: [16, 17, 8, 3, 11],
               reserve: [13, 2, 12],
               plan: 'stubborn',
-              hint: 'На седьмой ход, если у соперника больше жизней'
+              hint: 'На седьмой ход, если у соперника больше жизней',
+              conflicts: { 15: [18, 19], 14: [16], 9: [10], 10: [9] }
+          }
+      };
+
+      // Активные режимы в карусели стратегий.
+      // plain — без усилений, умная защита и атака.
+      // chameleon — супер-режим: анализ оппонента (HP, рейтинг, серия, бои) + выбор баффов из ARENA_PRESETS.
+      // adaptive — баффы, которые пользователь сам выбрал в окне Арены.
+      const STRATS = {
+          plain: {
+              title: 'Без усилений',
+              buffs: [],
+              reserve: [],
+              plan: 'plain',
+              hint: 'В бой без приёмов. Умная защита: ищет дырки в блоке противника, не повторяет закрытую зону.'
+          },
+          chameleon: {
+              title: 'Хамелеон',
+              buffs: [],
+              reserve: [],
+              plan: 'chameleon',
+              hint: 'Анализирует оппонента, рейтинг, серию и бои недели; подбирает баффы из знаний пресетов.'
+          },
+          adaptive: {
+              title: 'Адаптивный',
+              buffs: [],
+              reserve: [],
+              plan: 'adaptive',
+              hint: 'Берёт те баффы, которые вы сами отметили в окне Арены (до 5).'
           }
       };
 
@@ -29953,15 +29980,17 @@ if (res.status === 'need_reload') {
           autoJoin: true,
           autoReward: true,
           autoBuffs: true,
+          soapAutoExchange: false,
           strategy: 'rampart',
           maxFightsWeek: 50,
           scheduleTime: '11:15',
           battlesPerDay: 30,
           tgNotify: true
       };
-      try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } catch (e) { }
-      if (!STRATS[cfg.strategy]) cfg.strategy = 'rampart';
-      cfg.autoJoin = true;
+try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } catch (e) { }
+       if (!STRATS[cfg.strategy]) cfg.strategy = 'chameleon';
+       cfg.autoJoin = true;
+       cfg.battlesPerDay = Math.max(1, Math.min(50, Number(cfg.battlesPerDay) || 30));
       const STEP_CONFIRM_MS = 400;
       const STEP_RETRY_MS = 2500;
       const STEP_MAX_ATTEMPTS = 1;
@@ -30638,7 +30667,10 @@ if (res.status === 'need_reload') {
           if (scanned.ourAttackZone) {
               const z = scanned.ourAttackZone;
               live.attackCount[z] = (Number(live.attackCount[z]) || 0) + 1;
-              live.lastAttackZone = z;
+               live.lastAttackZone = z;
+               if (!live.attacks) live.attacks = [];
+               live.attacks.push(z);
+               if (live.attacks.length > 12) live.attacks = live.attacks.slice(-12);
               if (scanned.ourAttackOutcome === 'hit' || scanned.ourAttackOutcome === 'crit') {
                   live.attackSuccess[z] = (Number(live.attackSuccess[z]) || 0) + 1;
                   live.consecutiveBlocked[z] = 0;
@@ -30723,10 +30755,18 @@ if (res.status === 'need_reload') {
           const pattern = detectOpponentPattern(recent);
           const scores = { 1: 0, 2: 0, 3: 0, 4: 0 };
 
-          // База: статистика атак оппонента по зонам (куда он бьёт нас)
-          [1, 2, 3, 4].forEach(id => {
-              scores[id] = (opp[id] || 0) * 0.35;
-          });
+           // База: статистика атак оппонента по зонам (куда он бьёт нас)
+           [1, 2, 3, 4].forEach(id => {
+               scores[id] = (opp[id] || 0) * 0.35;
+           });
+
+           // В первые ходы — приоритет защите зон, в которые мы атаковали (чтобы закрыть их от контратаки)
+           const ourAttacks = (live.attacks || []).slice(-3);
+           ourAttacks.forEach((zone, idx) => {
+               const recency = ourAttacks.length - idx;
+               scores[zone] = (scores[zone] || 0) + 0.8 * recency;
+           });
+
 
           // Недавние атаки оппонента — большой вес на последние ходы
           recent.forEach((zone, idx) => {
@@ -30893,10 +30933,19 @@ if (res.status === 'need_reload') {
                   }
               }
 
-              // Штраф за повтор последней атакованной зоны (ротация зон)
-              if (id === lastAttackZone) {
-                  score -= 3.0;
-              }
+               // В первые 3 хода — строгая ротация: не бьём в зоны, которые уже атаковали.
+               // Это критично: противник защищает ту зону, в которую мы попали.
+               const ourAttackedZones = (live.attacks || []).slice();
+               if (totalAttacks < 4) {
+                   if (ourAttackedZones.includes(id)) {
+                       score -= 100; // жёсткий запрет на повтор в первые 4 хода
+                   }
+               }
+
+               // Штраф за повтор последней атакованной зоны (ротация зон)
+               if (id === lastAttackZone) {
+                   score -= 3.0;
+               }
 
               // Бонус за зону, которую не атаковали последними — ротация
               const last3 = attacks.slice(-3);
@@ -30914,7 +30963,7 @@ if (res.status === 'need_reload') {
 
               // Учитываем общую статистику блоков противника в зоне
               if (oppBlock > 0) {
-                  score -= Math.min(oppBlock, 4) * 0.3;
+                   score -= Math.min(oppBlock, 4) * 0.8;
               }
 
               scores[id] = Math.max(score, 0);
@@ -31008,7 +31057,7 @@ if (res.status === 'need_reload') {
           }
           let def;
           let atk;
-          const isAdaptive = (style === 'plain' || style === 'chameleon');
+          const isAdaptive = (style === 'plain' || style === 'chameleon' || style === 'adaptive');
           if (isAdaptive) {
               def = pickDefenseZonesPlain(live, A.lastDefendZones);
               atk = arenaTacticPick(live, armor);
@@ -31581,13 +31630,50 @@ if (res.status === 'need_reload') {
                   A.backgroundLastLogAt = Date.now();
               }
               return false;
-          } finally {
-              A.backgroundInFlight = false;
-              A.backgroundInFlightAt = 0;
-          }
-      }
-      function releaseStuckBusy() {
-          if (A.busy && A.busyAt && Date.now() - A.busyAt > 8000) {
+           } finally {
+               A.backgroundInFlight = false;
+               A.backgroundInFlightAt = 0;
+           }
+       }
+       // ===== Обмен мыла на коробки усилений =====
+       // Проверка не чаще чем раз в 30 секунд, логирование только при изменении состояния.
+       // Выполняет обмен только если cfg.soapAutoExchange === true и мыла >= 5.
+       function arenaSoapExchange() {
+           if (!cfg.soapAutoExchange) return;
+           const soap = arenaDisplayData.soapAmount != null ? arenaDisplayData.soapAmount : 0;
+           const now = Date.now();
+           if (soap < 5) return;
+           if (A.lastSoapExchangeCheckAt && now - A.lastSoapExchangeCheckAt < 30000) return;
+           A.lastSoapExchangeCheckAt = now;
+           const wasAvailable = A.soapExchangeAvailable === true;
+           A.soapExchangeAvailable = true;
+           if (!wasAvailable) {
+               aLog('Мыло: ' + soap + ' кусков — обмен на коробки доступен (автообмен ' + (cfg.soapAutoExchange ? 'вкл' : 'выкл') + ')');
+           }
+           if (A.soapExchangeDone) return;
+           // Выполнение обмена: ищем кнопку обмена в DOM (модалка «Усиления»)
+           const exchangeBtn = Array.from(document.querySelectorAll('button, a, .button')).find(el => {
+               const t = (el.textContent || '').trim();
+               return /обмен|мыл|коробк/i.test(t) && !el.disabled;
+           });
+           if (exchangeBtn) {
+               try {
+                   exchangeBtn.click();
+                   A.soapExchangeDone = true;
+                   aLog('Мыло: нажата кнопка обмена на коробку усилений');
+               } catch (e) {
+                   aLog('Мыло: ошибка нажатия кнопки обмена: ' + e);
+               }
+           } else {
+               if (!wasAvailable || now - (A.lastSoapExchangeLogAt || 0) > 60000) {
+                   aLog('Мыло: обмен доступен, но кнопка обмена не найдена на странице');
+                   A.lastSoapExchangeLogAt = now;
+               }
+           }
+        }
+
+       function releaseStuckBusy() {
+           if (A.busy && A.busyAt && Date.now() - A.busyAt > 8000) {
               A.busy = false;
               A.busyAt = 0;
           }
@@ -31627,6 +31713,12 @@ if (res.status === 'need_reload') {
       function bagReport(amounts) {
           const strat = STRATS[cfg.strategy] || STRATS.rampart;
           if (strat.plan === 'plain') return 'Режим без усилений. Приёмы не беру.';
+          if (strat.plan === 'adaptive') {
+              const chosen = chooseBuffs(amounts || {});
+              if (!amounts) return 'Режим Адаптивный: сумку ещё не вижу.';
+              if (!chosen.length) return 'Режим Адаптивный: приёмов в сумке нет. Отметьте баффы в окне Арены.';
+              return 'Режим Адаптивный: готово ' + chosen.length + ' приёма(ов) из сумки.';
+          }
           const want = strat.buffs.slice(0, 5);
           const have = [];
           const miss = [];
@@ -31644,6 +31736,18 @@ if (res.status === 'need_reload') {
       function chooseBuffs(amounts) {
           const strat = STRATS[cfg.strategy] || STRATS.rampart;
           if (strat.plan === 'plain') return [];
+          if (strat.plan === 'adaptive') {
+              // Адаптивный: берём баффы, которые есть в сумке пользователя (до 5)
+              const picked = [];
+              if (amounts && typeof amounts === 'object') {
+                  Object.keys(amounts).forEach(code => {
+                      if (picked.length >= 5) return;
+                      const have = Number(amounts[code]) || 0;
+                      if (have > 0 && picked.indexOf(code) < 0) picked.push(code);
+                  });
+              }
+              return picked;
+          }
           const order = strat.buffs.concat(strat.reserve || []);
           const picked = [];
           for (const num of order) {
@@ -32101,16 +32205,37 @@ if (res.status === 'need_reload') {
                   aLog('Статистика: бои за неделю из .battle2025-setup-header = ' + stats.fights + ' из ' + stats.fightsLimit);
               }
           }
-          // 2. Победы: .battle2025-progress-details b — текст "0 из 35"
-          const progressDetailsB = document.querySelector('.battle2025-progress-details b');
-          if (progressDetailsB) {
-              const m = (progressDetailsB.innerText || '').match(/(\d+)\s*из\s*(\d+)/);
-              if (m) {
-                  stats.wins = Number(m[1]) || 0;
-                  stats.winsTotal = Number(m[2]) || 0;
-                  aLog('Статистика: победы из .battle2025-progress-details b = ' + stats.wins + ' из ' + stats.winsTotal);
-              }
-          }
+           // 2. Победы: .battle2025-progress-details b — текст "0 из 35"
+           const progressDetailsB = document.querySelector('.battle2025-progress-details b');
+           if (progressDetailsB) {
+               const m = (progressDetailsB.innerText || '').match(/(\d+)\s*из\s*(\d+)/);
+               if (m) {
+                   stats.wins = Number(m[1]) || 0;
+                   stats.winsTotal = Number(m[2]) || 0;
+                   aLog('Статистика: победы из .battle2025-progress-details b = ' + stats.wins + ' из ' + stats.winsTotal);
+               }
+           }
+
+           // 3. Серия побед: ищем в тексте страницы
+           const seriesMatch = text.match(/Серия[^0-9]*(\d+)/i);
+           if (seriesMatch) {
+               arenaDisplayData.playerSeries = Number(seriesMatch[1]) || 0;
+               aLog('Статистика: серия побед = ' + arenaDisplayData.playerSeries);
+           }
+           // Fallback: ищем элемент с текстом "серия"
+           if (arenaDisplayData.playerSeries == null) {
+               const seriesEl = Array.from(document.querySelectorAll('*')).find(el => {
+                   const t = (el.textContent || '').trim();
+                   return /^Серия/i.test(t) && el.children.length === 0;
+               });
+               if (seriesEl) {
+                   const m = (seriesEl.textContent || '').match(/(\d+)/);
+                   if (m) {
+                       arenaDisplayData.playerSeries = Number(m[1]) || 0;
+                       aLog('Статистика: серия побед из DOM = ' + arenaDisplayData.playerSeries);
+                   }
+               }
+           }
 
           // Fallback: парсинг из текста всей страницы (если элементы не найдены)
           if (stats.fights == null) {
@@ -32386,7 +32511,8 @@ if (A.phase === 'registering') {
                       if (!ready) return;
                   }
                   const plainMode = (STRATS[cfg.strategy] || {}).plan === 'plain';
-                  const picked = plainMode ? [] : (cfg.autoBuffs ? chooseBuffs(A.bag) : (obj.selectedBuffs || []));
+                  const adaptiveMode = (STRATS[cfg.strategy] || {}).plan === 'adaptive';
+                  const picked = plainMode ? [] : (adaptiveMode ? (obj.selectedBuffs || []) : (cfg.autoBuffs ? chooseBuffs(A.bag) : (obj.selectedBuffs || [])));
                   if (cfg.autoBuffs && !plainMode && !A.bag) {
                       aLog('Сумку ещё не вижу, запись на следующем проходе');
                       setPhase('registering', A.windowLine);
@@ -32790,8 +32916,12 @@ if (A.phase === 'registering') {
 
           const oppHp = oppStats.hp || 0;
           const ourHp = ourStats.hp || 0;
-          const hpKnown = oppStats.hp != null && ourStats.hp != null;
-          const ratio = hpKnown && ourHp > 0 ? oppHp / ourHp : (oppHp > 0 ? 2 : 1);
+const hpKnown = oppStats.hp != null && ourStats.hp != null;
+           if (!hpKnown) {
+               aLog('Подготовка: Хамелеон — HP соперника/наши ещё не загружены, ждём...');
+               return false;
+           }
+           const ratio = hpKnown && ourHp > 0 ? oppHp / ourHp : (oppHp > 0 ? 2 : 1);
 
           // Авто-определение политики по соотношению HP противник/нас
           let policy = 'none';
@@ -32809,8 +32939,8 @@ if (A.phase === 'registering') {
               policy = 'none';
           }
 
-          const shouldUseBuffs = hpKnown ? (policy !== 'none') : true;
-          aLog('Подготовка: Хамелеон — HP известны=' + hpKnown + ', соотношение противник/нас = ' + ratio.toFixed(2) + ', политика=' + policy + ', нужно ли усилить = ' + shouldUseBuffs);
+           const shouldUseBuffs = hpKnown ? (policy !== 'none') : true;
+           aLog('Подготовка: Хамелеон — HP известны=' + hpKnown + ', соотношение противник/нас = ' + ratio.toFixed(2) + ', политика=' + policy + ', нужно ли усилить = ' + shouldUseBuffs);
 
           // Этап 1: выбор и активация усилений (если ещё не сделано)
           if (!A.arenaPrepBuffsSelected) {
@@ -32875,14 +33005,40 @@ if (A.phase === 'registering') {
 
       function getOpponentStatsFromPrep() {
           const stats = { hp: null, attack: null, defense: null, armor: null };
+          // Ищем все .arena-fighter-hp-title на странице (наш и соперник)
           const hpTitles = document.querySelectorAll('.arena-fighter-hp-title');
+          // На странице подготовки: [0] — мы, [1] — соперник
           if (hpTitles.length >= 2) {
               const m = (hpTitles[1].textContent || '').match(/(\d[\d\s]*)\s*\/\s*(\d[\d\s]*)/);
               if (m) {
-                  stats.hp = Number(m[2].replace(/\s/g, ''));
                   stats.hpCurrent = Number(m[1].replace(/\s/g, ''));
+                  stats.hp = Number(m[2].replace(/\s/g, ''));
               }
           }
+          // Fallback 1: ищем в тексте страницы все HP X / Y, берём последний (соперник)
+          if (stats.hp == null) {
+              const text = (document.body.innerText || '').replace(/\s+/g, ' ');
+              const matches = text.match(/HP\s*(\d[\d\s]*)\s*\/\s*(\d[\d\s]*)/g);
+              if (matches && matches.length >= 2) {
+                  const last = matches[matches.length - 1].match(/(\d[\d\s]*)\s*\/\s*(\d[\d\s]*)/);
+                  if (last) {
+                      stats.hpCurrent = Number(last[1].replace(/\s/g, ''));
+                      stats.hp = Number(last[2].replace(/\s/g, ''));
+                  }
+              }
+          }
+          // Fallback 2: ищем .arena-fighter-hp-bar рядом с правым бойцом
+          if (stats.hp == null) {
+              const bars = document.querySelectorAll('.arena-fighter-hp');
+              if (bars.length >= 2) {
+                  const m = (bars[1].textContent || '').match(/(\d[\d\s]*)\s*\/\s*(\d[\d\s]*)/);
+                  if (m) {
+                      stats.hpCurrent = Number(m[1].replace(/\s/g, ''));
+                      stats.hp = Number(m[2].replace(/\s/g, ''));
+                  }
+              }
+          }
+          aLog('getOpponentStatsFromPrep: hp=' + stats.hp + ', hpCurrent=' + stats.hpCurrent);
           return stats;
       }
 
@@ -32895,23 +33051,84 @@ if (A.phase === 'registering') {
                   stats.hp = Number(m[2].replace(/\s/g, ''));
               }
           }
+          // Fallback 1: ищем в тексте страницы все HP X / Y, берём первый (мы)
+          if (stats.hp == null) {
+              const text = (document.body.innerText || '').replace(/\s+/g, ' ');
+              const matches = text.match(/HP\s*(\d[\d\s]*)\s*\/\s*(\d[\d\s]*)/g);
+              if (matches && matches.length >= 1) {
+                  const first = matches[0].match(/(\d[\d\s]*)\s*\/\s*(\d[\d\s]*)/);
+                  if (first) {
+                      stats.hp = Number(first[2].replace(/\s/g, ''));
+                  }
+              }
+          }
+          // Fallback 2: ищем .arena-fighter-hp-bar рядом с левым бойцом
+          if (stats.hp == null) {
+              const bars = document.querySelectorAll('.arena-fighter-hp');
+              if (bars.length >= 1) {
+                  const m = (bars[0].textContent || '').match(/(\d[\d\s]*)\s*\/\s*(\d[\d\s]*)/);
+                  if (m) {
+                      stats.hp = Number(m[2].replace(/\s/g, ''));
+                  }
+              }
+          }
           if (stats.hp == null) {
               const hp = arenaHp();
               if (hp != null) stats.hp = hp;
           }
+          aLog('getOurStatsFromPrep: hp=' + stats.hp);
           return stats;
       }
 
-      function evaluateChameleonCombination(items, oppHp, ourHp, ratio, policyCfg) {
-          const bag = readBag() || A.bag || {};
-          const selectedCodes = new Set();
-          const result = [];
-          const maxSlots = policyCfg ? policyCfg.maxSlots : 4;
-          const minScore = policyCfg ? policyCfg.minScore : 50;
-          const prefer = policyCfg ? policyCfg.prefer : 'mixed';
+function evaluateChameleonCombination(items, oppHp, ourHp, ratio, policyCfg) {
+           const bag = readBag() || A.bag || {};
+           const selectedCodes = new Set();
+           const result = [];
+           const maxSlots = policyCfg ? policyCfg.maxSlots : 5;
+           const minScore = policyCfg ? policyCfg.minScore : 50;
+           const prefer = policyCfg ? policyCfg.prefer : 'mixed';
 
+           // Сигналы для принятия решения
+           const stats = A.lastStatsData || {};
+           const series = (stats && typeof stats.wins === 'number') ? stats.wins : 0;
+          const fights = (stats && typeof stats.fights === 'number') ? stats.fights : 0;
+          const place = (A.lastStatsData && A.lastStatsData.playerPlace != null) ? A.lastStatsData.playerPlace : null;
+          const soap = (arenaDisplayData && arenaDisplayData.soapAmount != null) ? arenaDisplayData.soapAmount : 0;
+
+          // Проверка наличия баффа 24 (Несгораемая серия) в сумке
+          const hasBuff24 = Number(bag['arena_item24'] || 0) > 0;
+
+          // Определяем, нужно ли брать бафф 24 (при серии побед > 4)
+          const useBuff24 = series > 4 && hasBuff24;
+
+          // Собираем пресеты, которые подходят по условиям
+          // 1. Если оппонент сильнее (ratio >= 1.5) — используем пресеты с защитой и уроном
+          // 2. Если оппонент равен или слабее — используем пресеты с уроном
+          // 3. При серии > 4 добавляем бафф 24
           const candidates = items.filter(i => i.amount > 0 && !i.pressed);
           const scored = [];
+
+          // Сначала пробуем взять баффы из пресетов, которые подходят по ситуации
+          const presetBuffs = new Set();
+          Object.keys(ARENA_PRESETS).forEach(key => {
+              const preset = ARENA_PRESETS[key];
+              if (!preset || !preset.buffs) return;
+              // Фильтруем пресеты по условиям
+              let relevant = false;
+              if (ratio >= 1.5) {
+                  // Тяжёлый соперник: пресеты с защитой и уроном
+                  if (preset.plan === 'cover' || preset.plan === 'stubborn' || preset.plan === 'mirror') relevant = true;
+              } else if (ratio >= 1.1) {
+                  // Средний соперник: смешанные пресеты
+                  if (preset.plan === 'stubborn' || preset.plan === 'early' || preset.plan === 'knockout') relevant = true;
+              } else {
+                  // Слабый соперник: урон
+                  if (preset.plan === 'early' || preset.plan === 'knockout' || preset.plan === 'stubborn') relevant = true;
+              }
+              if (relevant) {
+                  preset.buffs.forEach(num => presetBuffs.add('arena_item' + num));
+              }
+          });
 
           for (const item of candidates) {
               const info = ARENA_ITEMS[item.code];
@@ -32921,6 +33138,9 @@ if (A.phase === 'registering') {
 
               let score = 50;
               const type = info.type;
+
+              // Приоритет баффам из пресетов
+              if (presetBuffs.has(item.code)) score += 15;
 
               if (type === 'defense') {
                   score += ratio > 1.3 ? 35 : ratio > 1.1 ? 20 : 10;
@@ -32943,6 +33163,28 @@ if (A.phase === 'registering') {
                   score += ratio > 1.2 ? 20 : 5;
               } else if (type === 'special') {
                   score += ratio > 1.3 ? 15 : 5;
+                  // Бафф 24: при серии > 4 — высокий приоритет
+                  if (item.code === 'arena_item24' && useBuff24) {
+                      score += 50;
+                  }
+              }
+
+              // Учёт серии побед: при высокой серии — защита важнее
+              if (series > 4) {
+                  if (type === 'defense' || type === 'anti_heal') score += 10;
+                  if (type === 'damage_amp' || type === 'damage_growth') score += 5;
+              }
+
+              // Учёт места в рейтинге: при высоком месте (низкий номер) — рискованные баффы
+              if (place != null && place <= 100) {
+                  if (type === 'damage_amp' || type === 'pierce') score += 10;
+              } else if (place != null && place > 400) {
+                  if (type === 'defense' || type === 'heal') score += 10;
+              }
+
+              // Учёт количества боев: при малом количестве — экономия баффов
+              if (fights < 5) {
+                  if (type === 'defense' || type === 'anti_heal') score += 5;
               }
 
               if (info.exclusive && info.exclusive.length > 0) {
@@ -32972,11 +33214,33 @@ if (A.phase === 'registering') {
                       if (info.conflicts.indexOf(sel.code) >= 0) { conflict = true; break; }
                   }
               }
+              // Дополнительная проверка конфликтов из пресетов
+              Object.keys(ARENA_PRESETS).forEach(key => {
+                  const preset = ARENA_PRESETS[key];
+                  if (preset.conflicts) {
+                      const confs = preset.conflicts;
+                      for (const sel of result) {
+                          const selNum = Number(String(sel.code).replace('arena_item', ''));
+                          if (confs[selNum] && confs[selNum].indexOf(Number(String(cand.code).replace('arena_item', ''))) >= 0) {
+                              conflict = true;
+                          }
+                      }
+                  }
+              });
               if (conflict) continue;
 
               result.push(cand);
               selectedCodes.add(cand.code);
               aLog('Подготовка: Хамелеон — кандидат ' + (info.name || cand.code) + ' (оценка=' + cand.score + ', остаток=' + cand.qty + ') добавлен');
+          }
+
+          // Если серия > 4 и бафф 24 доступен — добавляем его, если ещё не в результате
+          if (useBuff24 && result.length < maxSlots) {
+              const buff24Item = items.find(i => i.code === 'arena_item24');
+              if (buff24Item && !result.find(r => r.code === 'arena_item24')) {
+                  result.push({ item: buff24Item, score: 100, code: 'arena_item24', qty: Number(bag['arena_item24'] || 0) });
+                  aLog('Подготовка: Хамелеон — добавлен бафф 24 «Несгораемая серия» (серия=' + series + ')');
+              }
           }
 
           return result.map(c => c.item);
@@ -33050,12 +33314,57 @@ if (A.phase === 'registering') {
               A.arenaPrepStartRecorded = true;
               aLog('Подготовка: обнаружена страница подготовки, режим=' + plan + ', fight=' + fightId);
           }
-          if (plan === 'chameleon') {
-              return await arenaPrepApplyChameleon();
-          } else {
-              return await arenaPrepApplyPlain();
-          }
-      }
+           if (plan === 'chameleon') {
+               return await arenaPrepApplyChameleon();
+           } else if (plan === 'adaptive') {
+               return await arenaPrepApplyAdaptive();
+           } else {
+               return await arenaPrepApplyPlain();
+           }
+       }
+       async function arenaPrepApplyAdaptive() {
+           const fightId = getFightIdFromPage();
+           if (A.arenaPrepFightId !== fightId) {
+               A.arenaPrepFightId = fightId;
+               A.arenaPrepReady = false;
+               A.arenaPrepSent = false;
+               A.arenaPrepSentAt = 0;
+               A.arenaPrepVerified = false;
+               aLog('Подготовка: новый бой ' + fightId + ', режим Адаптивный (баффы пользователя не трогаем)');
+           }
+           if (A.arenaPrepVerified) return true;
+           const items = getPrepItems();
+           const selected = items.filter(i => i.pressed);
+           aLog('Подготовка: Адаптивный — доступно усилений ' + items.length + ', выбрано пользователем ' + selected.length);
+           if (!A.arenaPrepSent) {
+               const ok = await clickPrepReady();
+               if (ok) {
+                   A.arenaPrepSent = true;
+                   A.arenaPrepSentAt = Date.now();
+                   return false;
+               }
+               return false;
+           }
+           if (Date.now() - A.arenaPrepSentAt > 1000 && !A.arenaPrepVerified) {
+               const confirmed = await verifyPrepReady();
+               if (confirmed) {
+                   A.arenaPrepVerified = true;
+                   A.arenaPrepReady = true;
+                   aLog('Подготовка: готовность подтверждена (Адаптивный)');
+                   const fId = getFightIdFromPage();
+                   const curItems = getPrepItems();
+                   const sel = curItems.filter(i => i.pressed).map(i => i.code);
+                   arenaHistoryRecord(fId, 'prep_ready', { plan: 'adaptive', buffs: sel });
+                   setPhase('prep_ready', 'готов к бою');
+                   return true;
+               } else {
+                   A.arenaPrepSent = false;
+                   aLog('Подготовка: готовность не подтверждена, повторная попытка');
+               }
+           }
+           return false;
+       }
+
       async function arenaTick() {
           try {
               const board = readArenaBoard();
@@ -33064,6 +33373,7 @@ if (A.phase === 'registering') {
               if (stats.weekKey !== weekKeyNow()) { stats.weekKey = weekKeyNow(); stats.wins = 0; stats.fights = 0; saveStats(); }
               watchServerClock();
               releaseStuckBusy();
+              arenaSoapExchange();
 
               const path = location.pathname || '';
               // Пропускаем тик на не-арена страницах, только если модуль не в активной фазе.
@@ -33467,6 +33777,7 @@ if (A.phase === 'registering') {
             gap: 6px;
             scroll-snap-align: start;
             padding: 4px 0;
+            justify-content: center;
           }
           .arena-carousel-btn {
             width: 28px;
@@ -33573,6 +33884,25 @@ if (A.phase === 'registering') {
             max-width: none;
             max-height: none;
           }
+          #arena-cfg-battlesday, #arena-cfg-battlesday option {
+            background-color: rgba(255,252,245,0.92) !important;
+            color: #1a1410 !important;
+            -webkit-text-fill-color: #1a1410 !important;
+          }
+          #arena-cfg-battlesday {
+            width: 70px !important;
+            height: 28px !important;
+            padding: 4px 8px !important;
+            font-size: 13px !important;
+            border-radius: 12px !important;
+            border: 1px solid rgba(209,148,92,0.4) !important;
+            background-color: rgba(255,252,245,0.82) !important;
+            color: #1a1410 !important;
+            text-align: center !important;
+            backdrop-filter: blur(4px) !important;
+            -webkit-backdrop-filter: blur(4px) !important;
+            box-shadow: inset 0 1px 2px rgba(90,60,30,0.04), 0 1px 0 rgba(255,255,255,0.4) !important;
+          }
           @keyframes arena-tooltip-fade {
             from { opacity: 0; transform: translateX(-50%) translateY(4px); }
             to { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -33650,9 +33980,10 @@ if (A.phase === 'registering') {
             <button class="arena-carousel-btn" id="arena-carousel-right">›</button>
           </div>
         <div id="mw-arena-menu" style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
-          <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--arena-text-primary);"><span class="label-text" style="font-size:10px;color:var(--arena-text-secondary);margin-right:4px;">Боев/день:</span><select id="arena-cfg-battlesday" class="mw-input" style="width:64px;padding:3px 6px;font-size:11px;border-radius:6px;border:1px solid var(--arena-border);background:var(--arena-surface);color:var(--arena-text-primary);"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option><option value="24">24</option><option value="25">25</option><option value="26">26</option><option value="27">27</option><option value="28">28</option><option value="29">29</option><option value="30">30</option></select></div>
+          <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:#f3ece2;"><span class="label-text" style="font-size:10px;color:#bda98f;margin-right:4px;">Боев/день:</span><select id="arena-cfg-battlesday" style="width:70px;padding:4px 8px;font-size:13px;border-radius:12px;border:1px solid rgba(209,148,92,0.4);background:rgba(255,252,245,0.82);color:#1a1410;height:28px;text-align:center;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);box-shadow:inset 0 1px 2px rgba(90,60,30,0.04),0 1px 0 rgba(255,255,255,0.4);"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option><option value="24">24</option><option value="25">25</option><option value="26">26</option><option value="27">27</option><option value="28">28</option><option value="29">29</option><option value="30">30</option></select></div>
           <button id="arena-cfg-autobuffs" type="button" class="mw-arena-bringer" title="Приёмы режима"><img src="/@/images/obj/arena/items/17.png" alt="Приёмы"><span>Приёмы</span></button>
           <button id="arena-cfg-autoreward" type="button" class="mw-arena-bringer" title="Личная награда"><img src="/@/images/obj/arena/items/2.png" alt="Награда"><span>Награда</span></button>
+          <button id="arena-cfg-soapexchange" type="button" class="mw-arena-bringer" title="Автообмен мыла на коробки усилений"><img src="/@/images/obj/arena/soap.png" alt="Мыло"><span>Мыло→коробка</span></button>
         </div>
         <div id="mw-arena-history" style="margin-top:8px;padding:6px 8px;border-radius:10px;background:var(--arena-bg-secondary);font-size:11px;line-height:1.3;color:var(--arena-text-primary);">
           <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;cursor:pointer;" onclick="this.parentNode.querySelector('#mw-arena-history-list').style.display = this.parentNode.querySelector('#mw-arena-history-list').style.display === 'none' ? 'block' : 'none';">
@@ -33682,7 +34013,8 @@ if (A.phase === 'registering') {
               deaf: 15,
               heal: 9,
               berserk: 10,
-              heavy: 16
+              heavy: 16,
+              adaptive: 24
           };
 
           const wrap = document.createElement('div');
@@ -33704,6 +34036,12 @@ if (A.phase === 'registering') {
                       <img class="an-pers" src="/@/images/loc/fightArena2025/banner_img_1_pers.png" alt="Боец Арены" style="width:22px;height:22px;object-fit:cover;position:absolute;right:4px;top:50%;transform:translateY(-50%);z-index:2;">
                   </div>
               `;
+          } else if (key === 'adaptive') {
+              const img = document.createElement('img');
+              img.src = '/@/images/obj/arena/items/24.png';
+              img.alt = strat.title;
+              img.style.cssText = 'width:34px;height:34px;border-radius:10px;object-fit:cover;display:block;filter:drop-shadow(0 2px 4px rgba(0,0,0,.35));';
+              wrap.appendChild(img);
           } else {
               const num = buffNumForMode[key];
               const img = document.createElement('img');
@@ -33861,29 +34199,35 @@ if (A.phase === 'registering') {
 
       renderStrategies();
 
-      const cfgBind = (id, key, type) => {
-          const el = $(id);
-          if (!el) return;
-          if (type === 'check') el.checked = !!cfg[key];
-          else el.value = cfg[key];
-          el.addEventListener('change', () => {
-              cfg[key] = type === 'check' ? el.checked : (type === 'num' ? Math.max(1, Math.min(50, Number(el.value) || 50)) : el.value);
-              saveCfg();
-              aLog('Настройка ' + key + ' = ' + cfg[key]);
-          });
-      };
+const cfgBind = (id, key, type) => {
+           const el = $(id);
+           if (!el) return;
+           if (type === 'check') el.checked = !!cfg[key];
+           else el.value = cfg[key];
+            el.addEventListener('change', () => {
+                cfg[key] = type === 'check' ? el.checked : (type === 'num' ? Math.max(1, Math.min(50, Number(el.value) || 50)) : el.value);
+                saveCfg();
+                el.value = cfg[key];
+                const valEl = $('#arena-cfg-battlesday-val');
+                if (valEl) valEl.textContent = cfg[key];
+                aLog('Настройка ' + key + ' = ' + cfg[key]);
+            });
+            const valEl = $('#arena-cfg-battlesday-val');
+            if (valEl) valEl.textContent = cfg[key];
+       };
       cfgBind('#arena-cfg-battlesday', 'battlesPerDay', 'num');
 
       const menuButtons = {
           'arena-cfg-autobuffs': 'autoBuffs',
-          'arena-cfg-autoreward': 'autoReward'
+          'arena-cfg-autoreward': 'autoReward',
+          'arena-cfg-soapexchange': 'soapAutoExchange'
       };
       Object.entries(menuButtons).forEach(([id, key]) => {
           const btn = $('#' + id);
           if (!btn) return;
           const paintMenuButton = () => {
               try { if (cfg[key]) btn.classList.add('is-on'); else btn.classList.remove('is-on'); } catch (e) {}
-              const label = id === 'arena-cfg-autobuffs' ? 'Приёмы' : 'Награда';
+              const label = id === 'arena-cfg-autobuffs' ? 'Приёмы' : (id === 'arena-cfg-soapexchange' ? 'Мыло→коробка' : 'Награда');
               const span = btn.querySelector('span');
               if (span) span.textContent = label + ' · ' + (cfg[key] ? 'вкл' : 'выкл');
           };
