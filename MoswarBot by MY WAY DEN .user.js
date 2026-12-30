@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MoswarBot by MY WAY DEN
 // @namespace    MY WAY
-// @version      5.1
+// @version      5.2
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -33240,14 +33240,18 @@ function scheduleBlocked(data) {
           const strat = STRATS[cfg.strategy] || STRATS.rampart;
           if (strat.plan === 'plain') return [];
           if (strat.plan === 'adaptive') {
-              // Адаптивный: берём баффы, которые есть в сумке пользователя (до 5)
+              // Адаптивный: берём баффы, которые выбрал пользователь в меню (до 5);
+              // если ничего не выбрано — первые 5 приёмов из сумки (поведение по умолчанию).
               const picked = [];
               if (amounts && typeof amounts === 'object') {
-                  Object.keys(amounts).forEach(code => {
-                      if (picked.length >= 5) return;
+                  let stored = [];
+                  try { const raw = localStorage.getItem('MYWAY_ARENA_ADAPTIVE_BUFFS_V1'); const arr = raw ? JSON.parse(raw) : []; if (Array.isArray(arr)) stored = arr; } catch (e) { stored = []; }
+                  const order = stored.length ? stored : Object.keys(amounts);
+                  for (const code of order) {
+                      if (picked.length >= 5) return picked;
                       const have = Number(amounts[code]) || 0;
                       if (have > 0 && picked.indexOf(code) < 0) picked.push(code);
-                  });
+                  }
               }
               return picked;
           }
@@ -35404,6 +35408,87 @@ const stats = A.lastStatsData || {};
             box-shadow: inset 0 2px 4px rgba(255,255,255,0.15), inset 0 -8px 14px rgba(0,0,0,0.3), 0 0 0 2px var(--arena-active-glow), 0 0 14px var(--arena-active-glow);
             animation: arena-pulse 2.5s ease-in-out infinite;
           }
+          #mw-adaptive-buffs-inline {
+            margin-top: 8px;
+            padding: 10px;
+            background: var(--arena-surface);
+            backdrop-filter: var(--arena-backdrop);
+            -webkit-backdrop-filter: var(--arena-backdrop);
+            border: 1px solid var(--arena-border);
+            border-radius: 12px;
+            box-shadow: var(--arena-shadow);
+          }
+          #mw-adaptive-buffs-inline .adaptive-buff-title {
+            font-weight: 700;
+            margin-bottom: 8px;
+            font-size: 12px;
+            color: var(--arena-text-primary);
+          }
+          #mw-adaptive-buffs-inline .adaptive-buff-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+            gap: 8px;
+          }
+          #mw-adaptive-buffs-inline .adaptive-buff-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            padding: 6px 4px;
+            border-radius: 10px;
+            cursor: pointer;
+            background: transparent;
+            border: 1px solid transparent;
+            transition: background .15s, border-color .15s;
+          }
+          #mw-adaptive-buffs-inline .adaptive-buff-item:hover {
+            background: var(--arena-surface-hover);
+            border-color: var(--arena-border);
+          }
+          #mw-adaptive-buffs-inline .adaptive-buff-item.selected {
+            background: var(--arena-accent-glow);
+            border-color: var(--arena-accent);
+          }
+          #mw-adaptive-buffs-inline .adaptive-buff-item input {
+            position: absolute;
+            opacity: 0;
+            pointer-events: none;
+          }
+          #mw-adaptive-buffs-inline .adaptive-buff-item .he-icon-wrapper {
+            width: 34px;
+            height: 34px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+          }
+          #mw-adaptive-buffs-inline .adaptive-buff-item .he-icon-wrapper img {
+            width: 34px;
+            height: 34px;
+            object-fit: cover;
+            border-radius: 8px;
+            display: block;
+          }
+          #mw-adaptive-buffs-inline .adaptive-buff-item .he-caption {
+            font-size: 9px;
+            line-height: 1.1;
+            text-align: center;
+            color: var(--arena-text-secondary);
+            max-width: 100%;
+          }
+          #mw-adaptive-buffs-inline .adaptive-buff-close {
+            margin-top: 10px;
+            width: 100%;
+            padding: 8px;
+            cursor: pointer;
+            background: var(--arena-surface);
+            border: 1px solid var(--arena-border);
+            color: var(--arena-text-primary);
+            border-radius: 8px;
+            font-size: 12px;
+          }
+          #mw-adaptive-buffs-inline .adaptive-buff-close:hover {
+            background: var(--arena-surface-hover);
+          }
           .arena-soap-tyler {
             width: 20px;
             height: 20px;
@@ -35729,6 +35814,7 @@ const stats = A.lastStatsData || {};
             </div>
             <button class="arena-carousel-btn" id="arena-carousel-right">›</button>
           </div>
+          <div id="mw-adaptive-buffs-inline" style="display:none"></div>
         <div id="mw-arena-menu" style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
           <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:#f3ece2;"><span class="section-label" style="margin-right:4px;color:#000;">Боев/день:</span><select id="arena-cfg-battlesday" style="width:70px;padding:4px 8px;font-size:13px;border-radius:12px;border:1px solid rgba(209,148,92,0.4);background:rgba(255,252,245,0.82);color:#1a1410;height:28px;text-align:center;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);box-shadow:inset 0 1px 2px rgba(90,60,30,0.04),0 1px 0 rgba(255,255,255,0.4);"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option><option value="24">24</option><option value="25">25</option><option value="26">26</option><option value="27">27</option><option value="28">28</option><option value="29">29</option><option value="30">30</option></select></div>
           <button id="arena-cfg-autobuffs" type="button" class="mw-arena-bringer" title="Приёмы режима"><img src="/@/images/obj/arena/items/17.png" alt="Приёмы"><span>Приёмы</span></button>
@@ -35801,6 +35887,80 @@ const stats = A.lastStatsData || {};
 
       const $ = (s) => ui.panel.querySelector(s);
 
+      const ADAPTIVE_BUFFS_LS = 'MYWAY_ARENA_ADAPTIVE_BUFFS_V1';
+      const ADAPTIVE_BUFF_MENU = [
+        [1, 'Взвешивание'], [2, 'Двойная страховка'], [3, 'Упорный!'], [4, 'Весомый аргумент'],
+        [5, 'Дай списать!'], [6, 'Нокаут!'], [7, 'Зеркало'], [8, 'Защитная Серия'],
+        [9, 'Пластырь'], [10, 'Берсерк'], [11, 'Гомеопатия'], [12, 'Ловкач'],
+        [13, 'Запрет критов'], [14, 'Допинг'], [15, 'Глухая оборона'], [16, 'Запас прочности'],
+        [17, 'Закалка'], [18, 'Стартовый натиск'], [19, 'Таран'], [20, 'Кровоточащая рана'],
+        [21, 'Вампиризм'], [22, 'Чужая сила'], [23, 'Ответ тяжеловесу'], [24, 'Несгораемая серия'],
+      ];
+      function readAdaptiveBuffs() {
+          try { const raw = localStorage.getItem(ADAPTIVE_BUFFS_LS); const arr = raw ? JSON.parse(raw) : []; return Array.isArray(arr) ? arr : []; }
+          catch (e) { return []; }
+      }
+      function saveAdaptiveBuffs(list) {
+          try { localStorage.setItem(ADAPTIVE_BUFFS_LS, JSON.stringify((list || []).slice(0, 5))); } catch (e) { }
+      }
+      function buildAdaptivePicker() {
+          const host = ui.panel.querySelector('#mw-adaptive-buffs-inline');
+          if (!host) return;
+          const old = host.querySelector('#mw-adaptive-picker');
+          if (old) old.remove();
+          const box = document.createElement('div');
+          box.id = 'mw-adaptive-picker';
+          box.style.cssText = 'padding:2px;';
+          const title = document.createElement('div');
+          title.className = 'adaptive-buff-title';
+          title.textContent = 'Усиления для адаптивного режима (до 5)';
+          box.appendChild(title);
+          const grid = document.createElement('div');
+          grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px;';
+          const chosen = new Set(readAdaptiveBuffs());
+          ADAPTIVE_BUFF_MENU.forEach(([n, name]) => {
+              const code = 'arena_item' + n;
+              const lab = document.createElement('label');
+              lab.className = 'adaptive-buff-item' + (chosen.has(code) ? ' selected' : '');
+              lab.title = name;
+              const cb = document.createElement('input');
+              cb.type = 'checkbox'; cb.className = 'he-check'; cb.value = code; cb.checked = chosen.has(code);
+              cb.addEventListener('change', () => {
+                  const set = new Set(readAdaptiveBuffs());
+                  if (cb.checked) {
+                      if (set.size >= 5) { cb.checked = false; return; }
+                      set.add(code);
+                  } else set.delete(code);
+                  saveAdaptiveBuffs([...set]);
+                  lab.classList.toggle('selected', cb.checked);
+              });
+              const w = document.createElement('div'); w.className = 'he-icon-wrapper';
+              const img = document.createElement('img');
+              img.src = '/@/images/obj/arena/items/' + n + '.png'; img.alt = ''; img.style.cssText = 'width:34px;height:34px;object-fit:cover;display:block;';
+              w.appendChild(img);
+              const cap = document.createElement('div'); cap.className = 'he-caption'; cap.textContent = name;
+              lab.append(cb, w, cap);
+              grid.appendChild(lab);
+          });
+          box.appendChild(grid);
+          const close = document.createElement('button');
+          close.className = 'adaptive-buff-close';
+          close.textContent = 'Закрыть';
+          close.addEventListener('click', () => { host.style.display = 'none'; });
+          box.appendChild(close);
+          host.appendChild(box);
+          host.style.display = 'block';
+      }
+      function toggleAdaptivePicker() {
+          const host = ui.panel.querySelector('#mw-adaptive-buffs-inline');
+          if (!host) return;
+          if (host.style.display === 'block' && host.querySelector('#mw-adaptive-picker')) {
+              host.style.display = 'none';
+              return;
+          }
+          buildAdaptivePicker();
+      }
+
       function strategyIcon(key) {
           const strat = STRATS[key];
           if (!strat) return null;
@@ -35867,6 +36027,7 @@ const stats = A.lastStatsData || {};
               renderStrategies();
               paintModes();
               aLog(strat.title);
+              if (key === 'adaptive') toggleAdaptivePicker();
           });
           return wrap;
       }
