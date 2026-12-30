@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MoswarBot by MY WAY DEN
 // @namespace    MY WAY
-// @version      5.0
+// @version      5.1
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -116,6 +116,241 @@
   })();
 
   const ADMIN = SecurityContext;
+
+  const PANEL_DRAG_SELECTOR = '.mw-glass-panel, #omon-panel, #mw-omniscience-panel, #mw-squid-panel, #fulldope-modal, #assistant-container';
+  const PANEL_DRAG_BLOCKED = 'button, input, select, textarea, a, label, [contenteditable="true"], [role="button"], [onclick], .mw-panel-min, .mw-panel-close, .arena-resize, .omni-resize, .squid-panel-close, .squid-panel-btn, .tcshop-drop, .fd-item, .fd-btn-mini, .fd-round-run-btn, .fd-header-btn';
+  const PANEL_DRAG_MARGIN = 8;
+  const PANEL_DRAG_THRESHOLD = 4;
+  let panelDragState = null;
+  let panelDragPending = null;
+  let panelDragSuppressClick = false;
+  let panelDragSuppressUntil = 0;
+  let panelDragUpX = 0;
+  let panelDragUpY = 0;
+  let panelDragUpTarget = null;
+
+  function getPanelDragElement(target) {
+      if (!target || typeof target.closest !== 'function') return null;
+      const panel = target.closest(PANEL_DRAG_SELECTOR);
+      if (!panel) return null;
+      return panel;
+  }
+
+  function isPanelDragBlocked(target) {
+      return !!(target && typeof target.closest === 'function' && target.closest(PANEL_DRAG_BLOCKED));
+  }
+
+  function getPanelLayoutRect(panel) {
+      const rect = panel.getBoundingClientRect();
+      const transform = window.getComputedStyle(panel).transform;
+      if (!transform || transform === 'none') {
+          return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+      }
+      const match = String(transform).match(/^matrix\(([^)]+)\)$/);
+      if (!match) return null;
+      const values = match[1].split(',').map(Number);
+      if (values.length !== 6 || values.some(n => !Number.isFinite(n))) return null;
+      const [a, b, c, d, tx, ty] = values;
+      if (Math.abs(a - 1) > 0.001 || Math.abs(b) > 0.001 || Math.abs(c) > 0.001 || Math.abs(d - 1) > 0.001) return null;
+      return { left: rect.left - tx, top: rect.top - ty, width: rect.width, height: rect.height };
+  }
+
+  function isResizeHandleTarget(target) {
+      if (!target || typeof target.closest !== 'function') return false;
+      if (target.closest('.arena-resize, .omni-resize, [data-mw-resize]')) return true;
+      let node = target;
+      while (node && node !== document.body && node !== document.documentElement) {
+          const cursor = window.getComputedStyle(node).cursor;
+          if (/(?:^|\s)(?:nwse|nw|ne|se|sw|ew|ns)-resize(?:\s|$)/.test(cursor)) return true;
+          node = node.parentElement;
+      }
+      return false;
+  }
+
+  function isPanelResizeBoundary(panel, e) {
+      if (isResizeHandleTarget(e.target)) return true;
+      const style = window.getComputedStyle(panel);
+      if (!style.resize || style.resize === 'none') return false;
+      const rect = panel.getBoundingClientRect();
+      const tol = 12;
+      return e.clientX - rect.left <= tol || rect.right - e.clientX <= tol || e.clientY - rect.top <= tol || rect.bottom - e.clientY <= tol;
+  }
+
+  function beginPanelDragPending(panel, e) {
+      if (panelDragState || panelDragPending) return;
+      const layout = getPanelLayoutRect(panel);
+      if (!layout) return;
+      panelDragPending = {
+          panel,
+          pointerId: e.pointerId != null ? e.pointerId : null,
+          startX: e.clientX,
+          startY: e.clientY,
+          offsetX: e.clientX - layout.left,
+          offsetY: e.clientY - layout.top,
+          width: layout.width,
+          height: layout.height,
+          prevZ: panel.style.zIndex || ''
+      };
+  }
+
+  function movePanelDrag(clientX, clientY) {
+      if (!panelDragState) return;
+      const { panel, offsetX, offsetY, width, height } = panelDragState;
+      const minX = PANEL_DRAG_MARGIN;
+      const minY = PANEL_DRAG_MARGIN;
+      const maxX = Math.max(minX, window.innerWidth - width - minX);
+      const maxY = Math.max(minY, window.innerHeight - height - minY);
+      const left = Math.min(maxX, Math.max(minX, clientX - offsetX));
+      const top = Math.min(maxY, Math.max(minY, clientY - offsetY));
+      panel.style.left = left + 'px';
+      panel.style.top = top + 'px';
+      panel.style.right = 'auto';
+      panel.style.bottom = 'auto';
+  }
+
+  function activatePanelDrag(pending, e) {
+      if (!pending || panelDragState) return;
+      const { panel, pointerId, offsetX, offsetY, width, height, prevZ } = pending;
+      panelDragState = { panel, pointerId, offsetX, offsetY, width, height, prevZ };
+      panelDragPending = null;
+      panel.classList.add('mw-panel-dragging');
+      panel.style.zIndex = '1000000';
+      if (pointerId != null && typeof panel.setPointerCapture === 'function') {
+          try { panel.setPointerCapture(pointerId); } catch (_) {}
+      }
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+  }
+
+  function handlePanelMove(e) {
+      if (panelDragState) {
+          movePanelDrag(e.clientX, e.clientY);
+          return;
+      }
+      if (!panelDragPending) return;
+      const dx = e.clientX - panelDragPending.startX;
+      const dy = e.clientY - panelDragPending.startY;
+      if (Math.abs(dx) < PANEL_DRAG_THRESHOLD && Math.abs(dy) < PANEL_DRAG_THRESHOLD) return;
+      activatePanelDrag(panelDragPending, e);
+      movePanelDrag(e.clientX, e.clientY);
+  }
+
+  function endPanelDrag(pointerId, upEvent) {
+      if (panelDragState) {
+          const { panel, prevZ } = panelDragState;
+          panel.classList.remove('mw-panel-dragging');
+          panel.style.zIndex = prevZ;
+          if (pointerId != null && typeof panel.releasePointerCapture === 'function') {
+              try { panel.releasePointerCapture(pointerId); } catch (_) {}
+          }
+          panelDragState = null;
+          if (upEvent) {
+              panelDragSuppressClick = true;
+              panelDragSuppressUntil = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 700;
+              panelDragUpX = upEvent.clientX;
+              panelDragUpY = upEvent.clientY;
+              panelDragUpTarget = upEvent.target;
+          } else {
+              panelDragSuppressClick = false;
+          }
+          return;
+      }
+      if (panelDragPending) {
+          if (pointerId == null || panelDragPending.pointerId == null || panelDragPending.pointerId === pointerId) {
+              panelDragPending = null;
+              panelDragSuppressClick = false;
+          }
+      }
+  }
+
+  function startPointerPanelDrag(e) {
+      if (panelDragState || panelDragPending) return;
+      const panel = getPanelDragElement(e.target);
+      if (!panel || isPanelDragBlocked(e.target) || isPanelResizeBoundary(panel, e)) return;
+      beginPanelDragPending(panel, e);
+  }
+
+  function startMousePanelDrag(e) {
+      if (panelDragState || panelDragPending) return;
+      const panel = getPanelDragElement(e.target);
+      if (!panel || isPanelDragBlocked(e.target) || isPanelResizeBoundary(panel, e)) return;
+      beginPanelDragPending(panel, e);
+  }
+
+  function installPanelDrag() {
+      if (window.__mwPanelDragInstalled) return;
+      window.__mwPanelDragInstalled = true;
+      const hasPointerEvents = typeof window.PointerEvent === 'function';
+
+      document.addEventListener('pointerdown', () => {
+          panelDragSuppressClick = false;
+      }, true);
+
+      document.addEventListener('pointerdown', (e) => {
+          if (!hasPointerEvents || e.button !== 0 || e.isPrimary === false) return;
+          startPointerPanelDrag(e);
+      }, true);
+
+      document.addEventListener('click', (e) => {
+          if (!panelDragSuppressClick) return;
+          const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          if (now > panelDragSuppressUntil) {
+              panelDragSuppressClick = false;
+              return;
+          }
+          const sameTarget = e.target === panelDragUpTarget ||
+              (panelDragUpTarget && e.target && panelDragUpTarget.contains(e.target));
+          const near = Math.abs(e.clientX - panelDragUpX) <= 6 && Math.abs(e.clientY - panelDragUpY) <= 6;
+          panelDragSuppressClick = false;
+          if (sameTarget && near) {
+              e.preventDefault();
+              e.stopPropagation();
+          }
+      }, true);
+
+      document.addEventListener('dragstart', (e) => {
+          if (getPanelDragElement(e.target)) e.preventDefault();
+      }, true);
+
+      document.addEventListener('mousedown', (e) => {
+          const panel = getPanelDragElement(e.target);
+          if (!panel) return;
+          if (isPanelResizeBoundary(panel, e)) return;
+          if (isPanelDragBlocked(e.target)) return;
+          if (hasPointerEvents) {
+              if (!panelDragState && !panelDragPending) startPointerPanelDrag(e);
+          } else {
+              startMousePanelDrag(e);
+          }
+          e.stopPropagation();
+      }, true);
+
+      window.addEventListener('pointermove', handlePanelMove, { passive: false });
+      window.addEventListener('pointerup', (e) => {
+          if (panelDragState && panelDragState.pointerId != null && e.pointerId != null && panelDragState.pointerId !== e.pointerId) return;
+          endPanelDrag(panelDragState ? panelDragState.pointerId : null, e);
+      });
+      window.addEventListener('pointercancel', () => endPanelDrag(null));
+
+      if (!hasPointerEvents) {
+          window.addEventListener('mousemove', (e) => {
+              if (panelDragState || panelDragPending) handlePanelMove(e);
+          }, { passive: false });
+          window.addEventListener('mouseup', (e) => endPanelDrag(null, e));
+      }
+
+      GM_addStyle(`
+          .mw-glass-panel, #omon-panel, #mw-omniscience-panel, #mw-squid-panel, #fulldope-modal, #assistant-container { cursor: move; }
+          .mw-panel-dragging {
+              cursor: grabbing !important;
+              user-select: none !important;
+              -webkit-user-select: none !important;
+              touch-action: none !important;
+              z-index: 1000000 !important;
+          }
+      `);
+  }
+
+  installPanelDrag();
 
   // Шина событий и навигация
   const MoswarLib = {
@@ -3699,15 +3934,10 @@ const MODULES = [
           });
       }
 
-      // Force arena statistics update when arena panel is shown
-      if (id === 'arena') {
-          forceArenaStatisticsUpdate();
-          const board = readArenaBoard();
-          updateArenaDisplay(board, A.server);
-          if (typeof arenaPaintHistory === 'function') arenaPaintHistory();
-          requestAnimationFrame(() => {
-              if (panelEl._centerActiveCarousel) panelEl._centerActiveCarousel();
-          });
+      const hooks = window.PANEL_SHOW_HOOKS || (window.PANEL_SHOW_HOOKS = Object.create(null));
+      const showHook = hooks[id];
+      if (typeof showHook === 'function') {
+          try { showHook(); } catch (e) { console.error('[Panel] Show hook failed:', id, e); }
       }
   }
 
@@ -29991,6 +30221,1251 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
        if (!STRATS[cfg.strategy]) cfg.strategy = 'chameleon';
        cfg.autoJoin = true;
        cfg.battlesPerDay = Math.max(1, Math.min(50, Number(cfg.battlesPerDay) || 30));
+
+      // ============================================================================
+      // DEN — МОЗГ АРЕНЫ. Жизненный цикл: сбор → аудит → модель → обучение → адаптация → решение
+      // Персистентность в localStorage — устойчивость к перезагрузке страницы.
+      // ============================================================================
+      const DEN = {
+          version: '1.0.0',
+          LS_KEY: 'MYWAY_ARENA_DEN_V1',
+
+          PHASE: {
+              IDLE: 'idle',
+              COLLECTING: 'collecting',
+              AUDITING: 'auditing',
+              TRAINING: 'training',
+              ADAPTING: 'adapting',
+              DECIDING: 'deciding',
+              FIGHTING: 'fighting'
+          },
+
+          state: {
+              phase: 'idle',
+              initialized: false,
+              currentOpponent: '',
+              currentFightId: '',
+              fightStartAt: 0,
+              decisionsCount: 0,
+              adaptationsCount: 0,
+              lastDecisionAt: 0,
+              trust: false,
+              lastConfidence: 0,
+              actionLabel: 'Ожидание',
+              developmentStage: 0,
+              learningProgress: 0,
+               formulaVersion: 1,
+               memoryVersion: 2,
+              defaultWeights: {
+                  hitWeight: 2.0,
+                  blockPenalty: 2.0,
+                  protectPenalty: 1.0,
+                  patternBonus: 0.2,
+                  rotatePenalty: 0.3
+              },
+              formulaWeights: {
+                  hitWeight: 2.0,
+                  blockPenalty: 2.0,
+                  protectPenalty: 1.0,
+                  patternBonus: 0.2,
+                  rotatePenalty: 0.3
+              },
+              formulaStats: {
+                  totalFights: 0,
+                  wins: 0,
+                  losses: 0,
+                  denDecisions: 0,
+                  defaultDecisions: 0,
+                  winRate: 0,
+                  turnHits: 0,
+                  turnBlocks: 0,
+                  turnMisses: 0,
+                  turnsTotal: 0
+              },
+              generalModel: {
+                  zoneAttackDistribution: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                  zoneDefendDistribution: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                  commonPatterns: { pairs: [], triples: [] },
+                  avgFightLength: 0,
+                  totalFights: 0,
+                  zoneRoundMetrics: { 1: {}, 2: {}, 3: {}, 4: {} },
+                  buffUsage: {}
+              },
+              modelsByType: {},
+              predictionErrors: [],
+              weightHistory: [],
+              styleChanges: [],
+              confidenceSnapshots: {}
+          },
+
+          opponents: {},
+          currentFightLog: [],
+
+          init() {
+              this.load();
+              this.state.initialized = true;
+              this.state.phase = this.PHASE.IDLE;
+              if (!this.state.actionLabel) this.state.actionLabel = 'Анализирую данные';
+              this.updateDevelopmentStage();
+              aLog('[DEN] Мозг инициализирован. Противников в памяти: ' + Object.keys(this.opponents).length + '. Стадия: ' + this.state.developmentStage + '/5');
+          },
+
+          updateDevelopmentStage() {
+              const fs = this.state.formulaStats || {};
+              const totalFights = fs.totalFights || 0;
+              const opponents = Object.keys(this.opponents || {}).length;
+              const totalData = totalFights + opponents * 2;
+
+              // Стадии развития (0-5)
+              if (totalData < 2) this.state.developmentStage = 0;
+              else if (totalData < 5) this.state.developmentStage = 1;
+              else if (totalData < 15) this.state.developmentStage = 2;
+              else if (totalData < 30) this.state.developmentStage = 3;
+              else if (totalData < 60) this.state.developmentStage = 4;
+              else this.state.developmentStage = 5;
+
+              // Прогресс обучения (0-100%) на основе данных и винрейта
+              let progress = 0;
+              progress += Math.min(totalFights * 2, 40); // до 40% за бои
+              progress += Math.min(opponents * 3, 20); // до 20% за оппонентов
+              progress += Math.min((fs.winRate || 0) * 40, 40); // до 40% за винрейт
+              this.state.learningProgress = Math.min(100, Math.round(progress));
+          },
+
+          save() {
+              try {
+                  const payload = {
+                      version: this.version,
+                      state: this.state,
+                      opponents: this.opponents,
+                      savedAt: Date.now()
+                  };
+                  localStorage.setItem(this.LS_KEY, JSON.stringify(payload));
+              } catch (e) {
+                  aLog('[DEN] Ошибка сохранения: ' + e);
+              }
+          },
+
+          load() {
+              try {
+                  const raw = localStorage.getItem(this.LS_KEY);
+                  if (!raw) return;
+                  const payload = JSON.parse(raw);
+                  const savedVersion = payload && payload.memoryVersion ? Number(payload.memoryVersion) : 0;
+                  const currentVersion = this.memoryVersion || 1;
+
+                  if (payload && payload.opponents && typeof payload.opponents === 'object') {
+                      this.opponents = payload.opponents;
+                  }
+                  if (payload && payload.state) {
+                      Object.assign(this.state, payload.state);
+                  }
+
+                  // Миграция памяти: приводим старые версии к текущей схеме
+                  if (savedVersion && savedVersion < currentVersion) {
+                      this.migrateMemory(savedVersion, currentVersion);
+                      aLog('[DEN] Миграция памяти с v' + savedVersion + ' на v' + currentVersion + ' выполнена');
+                  } else if (!savedVersion) {
+                      aLog('[DEN] Загружена память без версии — считается v1, применяется миграция');
+                      this.migrateMemory(1, currentVersion);
+                  }
+
+                  this.memoryVersion = currentVersion;
+                  this.ensureDefaultWeights();
+                  aLog('[DEN] Мозг загружен. Противников: ' + Object.keys(this.opponents).length);
+              } catch (e) {
+                  aLog('[DEN] Ошибка загрузки: ' + e);
+              }
+          },
+
+          migrateMemory(fromVersion, toVersion) {
+              try {
+                  if (fromVersion < 2 && toVersion >= 2) {
+                      this.state.memoryVersion = 2;
+                      if (!this.state.defaultWeights) {
+                          this.state.defaultWeights = {
+                              hitWeight: 2.0,
+                              blockPenalty: 2.0,
+                              protectPenalty: 1.0,
+                              patternBonus: 0.2,
+                              rotatePenalty: 0.3
+                          };
+                      }
+                      if (!this.state.modelsByType) this.state.modelsByType = {};
+                      if (!this.state.predictionErrors) this.state.predictionErrors = [];
+                      if (!this.state.weightHistory) this.state.weightHistory = [];
+                      if (!this.state.styleChanges) this.state.styleChanges = [];
+                      if (!this.state.confidenceSnapshots) this.state.confidenceSnapshots = {};
+                      if (!this.state.formulaStats) this.state.formulaStats = {};
+                      this.state.formulaStats.turnHits = this.state.formulaStats.turnHits || 0;
+                      this.state.formulaStats.turnBlocks = this.state.formulaStats.turnBlocks || 0;
+                      this.state.formulaStats.turnMisses = this.state.formulaStats.turnMisses || 0;
+                      this.state.formulaStats.turnsTotal = this.state.formulaStats.turnsTotal || 0;
+                      const gm = this.state.generalModel || {};
+                      if (!gm.zoneRoundMetrics) gm.zoneRoundMetrics = { 1: {}, 2: {}, 3: {}, 4: {} };
+                      if (!gm.buffUsage) gm.buffUsage = {};
+
+                      Object.keys(this.opponents || {}).forEach(name => {
+                          const prof = this.opponents[name];
+                          if (!prof) return;
+                          if (!prof.zoneMetrics) {
+                              prof.zoneMetrics = { 1: { hit: 0, block: 0, miss: 0, rounds: 0 }, 2: { hit: 0, block: 0, miss: 0, rounds: 0 }, 3: { hit: 0, block: 0, miss: 0, rounds: 0 }, 4: { hit: 0, block: 0, miss: 0, rounds: 0 } };
+                          }
+                          if (!prof.buffsUsed) prof.buffsUsed = {};
+                          if (!prof.roundMetrics) prof.roundMetrics = [];
+                          if (!prof.styleHistory) prof.styleHistory = [];
+                          if (typeof prof.styleChangeCount !== 'number') prof.styleChangeCount = 0;
+                          if (typeof prof.styleLastDetectedAt !== 'number') prof.styleLastDetectedAt = 0;
+                          if (!prof.confidenceScores) {
+                              prof.confidenceScores = { 1: { n: 0, mean: 0, var: 0 }, 2: { n: 0, mean: 0, var: 0 }, 3: { n: 0, mean: 0, var: 0 }, 4: { n: 0, mean: 0, var: 0 } };
+                          }
+                          if (typeof prof.lastTurnResult !== 'string' && prof.lastTurnResult != null) prof.lastTurnResult = null;
+                      });
+                  }
+              } catch (e) {
+                  aLog('[DEN] Ошибка миграции памяти: ' + e);
+              }
+          },
+
+          ensureDefaultWeights() {
+              const dw = this.state.defaultWeights || { hitWeight: 2.0, blockPenalty: 2.0, protectPenalty: 1.0, patternBonus: 0.2, rotatePenalty: 0.3 };
+              const w = this.state.formulaWeights || {};
+              ['hitWeight', 'blockPenalty', 'protectPenalty', 'patternBonus', 'rotatePenalty'].forEach(key => {
+                  if (w[key] == null) w[key] = dw[key];
+              });
+              this.state.formulaWeights = w;
+              this.state.defaultWeights = dw;
+          },
+
+          // ========== 1. СБОР ДАННЫХ ==========
+          collect(fightId, me, opp, live, scanned) {
+              if (!this.state.initialized) return;
+              if (!opp) return;
+
+              this.state.currentFightId = fightId;
+              this.state.currentOpponent = opp;
+              this.state.phase = this.PHASE.COLLECTING;
+              this.state.actionLabel = 'Сбор данных';
+              this.state.lastDecisionAt = Date.now();
+
+              if (!this.opponents[opp]) {
+                  this.opponents[opp] = {
+                      name: opp,
+                      hp: null,
+                      fights: 0,
+                      wins: 0,
+                      losses: 0,
+                      draws: 0,
+                      zoneAttacks: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                      zoneDefends: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                      ourAttacks: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                      ourAttacksByZone: { 1: { hit: 0, block: 0, miss: 0 }, 2: { hit: 0, block: 0, miss: 0 }, 3: { hit: 0, block: 0, miss: 0 }, 4: { hit: 0, block: 0, miss: 0 } },
+                      ourAttackResults: { hit: 0, block: 0, miss: 0 },
+                      sequences: [],
+                      lastSequences: [],
+                      buffsSeen: [],
+                      reliability: 0.5,
+                      lastSeen: Date.now(),
+                      firstSeen: Date.now(),
+                      avgFightLength: 0,
+                      fightLengths: [],
+                      patterns: { pairs: [], triples: [] },
+                      lastAttackZone: 0,
+                      consecutiveAttacks: 0,
+                      ourAttackHistory: [],
+                      currentFightId: null,
+                      zoneMetrics: { 1: { hit: 0, block: 0, miss: 0, rounds: 0 }, 2: { hit: 0, block: 0, miss: 0, rounds: 0 }, 3: { hit: 0, block: 0, miss: 0, rounds: 0 }, 4: { hit: 0, block: 0, miss: 0, rounds: 0 } },
+                      buffsUsed: {},
+                      roundMetrics: [],
+                      styleHistory: [],
+                      styleChangeCount: 0,
+                      styleLastDetectedAt: 0,
+                      confidenceScores: { 1: { n: 0, mean: 0, var: 0 }, 2: { n: 0, mean: 0, var: 0 }, 3: { n: 0, mean: 0, var: 0 }, 4: { n: 0, mean: 0, var: 0 } },
+                      lastTurnResult: null
+                  };
+              }
+
+              const prof = this.opponents[opp];
+              prof.lastSeen = Date.now();
+              // Увеличиваем fights только один раз за бой (по fightId)
+              if (prof.currentFightId !== fightId) {
+                  prof.fights = (prof.fights || 0) + 1;
+                  prof.currentFightId = fightId;
+              }
+
+              if (live) {
+                  if (live.opp) {
+                      [1, 2, 3, 4].forEach(z => {
+                          prof.zoneAttacks[z] = (prof.zoneAttacks[z] || 0) + (live.opp[z] || 0);
+                      });
+                  }
+                  if (live.attacks) {
+                      live.attacks.forEach(z => {
+                          prof.ourAttacks[z] = (prof.ourAttacks[z] || 0) + 1;
+                      });
+                  }
+                  if (live.outcomes) {
+                      live.outcomes.forEach(o => {
+                          if (o === 'hit') prof.ourAttackResults.hit++;
+                          else if (o === 'block') prof.ourAttackResults.block++;
+                          else if (o === 'miss') prof.ourAttackResults.miss++;
+                      });
+                  }
+                  if (live.armorHistory) {
+                      [1, 2, 3, 4].forEach(z => {
+                          const hist = live.armorHistory[z] || [];
+                          if (hist.length) {
+                              prof.lastArmor = prof.lastArmor || {};
+                              prof.lastArmor[z] = hist[hist.length - 1];
+                          }
+                      });
+                  }
+
+                  // Метрики буффов: фиксируем какие приёмы активны в этом бое
+                  if (live && Array.isArray(live.buffs)) {
+                      live.buffs.forEach(code => {
+                          const num = Number(String(code).replace('arena_item', ''));
+                          if (!num || isNaN(num)) return;
+                          prof.buffsUsed = prof.buffsUsed || {};
+                          prof.buffsUsed[num] = (prof.buffsUsed[num] || 0) + 1;
+                          const gm = this.state.generalModel || {};
+                          if (!gm.buffUsage) gm.buffUsage = {};
+                          gm.buffUsage[num] = (gm.buffUsage[num] || 0) + 1;
+                      });
+                  }
+              }
+
+              if (scanned) {
+                  if (scanned.oppHits) {
+                      Object.keys(scanned.oppHits).forEach(k => {
+                          const z = Number(k);
+                          prof.zoneAttacks[z] = (prof.zoneAttacks[z] || 0) + (scanned.oppHits[z] || 0);
+                      });
+                  }
+                  if (scanned.blocked) {
+                      Object.keys(scanned.blocked).forEach(k => {
+                          const z = Number(k);
+                          prof.zoneDefends[z] = (prof.zoneDefends[z] || 0) + (scanned.blocked[z] || 0);
+                      });
+                  }
+                  if (scanned.ourAttackZone) {
+                      const atkZone = scanned.ourAttackZone;
+                      prof.ourAttacks[atkZone] = (prof.ourAttacks[atkZone] || 0) + 1;
+                      // Отслеживание результата нашей атаки по каждой зоне — критично для ротации
+                      if (scanned.ourAttackOutcome) {
+                          const key = scanned.ourAttackOutcome === 'hit' ? 'hit' : (scanned.ourAttackOutcome === 'block' ? 'block' : 'miss');
+                          prof.ourAttacksByZone[atkZone] = prof.ourAttacksByZone[atkZone] || { hit: 0, block: 0, miss: 0 };
+                          prof.ourAttacksByZone[atkZone][key] = (prof.ourAttacksByZone[atkZone][key] || 0) + 1;
+                          prof.ourAttackResults[key] = (prof.ourAttackResults[key] || 0) + 1;
+
+                          // Расширенные метрики по зонам (засчитываем каждый ход)
+                          const zm = prof.zoneMetrics || {};
+                          const zEntry = zm[atkZone] || { hit: 0, block: 0, miss: 0, rounds: 0 };
+                          zEntry[key] = (zEntry[key] || 0) + 1;
+                          zEntry.rounds = (zEntry.rounds || 0) + 1;
+                          zm[atkZone] = zEntry;
+                          prof.zoneMetrics = zm;
+
+                          // Метрики общей формулы по ходам
+                          const fs = this.state.formulaStats || {};
+                          fs.turnsTotal = (fs.turnsTotal || 0) + 1;
+                          if (key === 'hit') fs.turnHits = (fs.turnHits || 0) + 1;
+                          else if (key === 'block') fs.turnBlocks = (fs.turnBlocks || 0) + 1;
+                          else if (key === 'miss') fs.turnMisses = (fs.turnMisses || 0) + 1;
+                          this.state.formulaStats = fs;
+
+                          // Сохраняем результат последнего хода для завершения метрик раунда в аудите
+                          prof.lastTurnResult = { zone: atkZone, outcome: key, turn: (live && live.turnNumber) || 0 };
+
+                          // Обновляем доверительные оценки по зоне
+                          try { this.updateConfidenceScores(prof, atkZone, key); } catch (e) { }
+
+                          // Онлайн-обновление весов по результату каждого хода
+                          this.updateWeightsOnline(atkZone, key, prof);
+                      }
+                      // Отслеживание серий атак в одну зону
+                      if (prof.lastAttackZone === atkZone) {
+                          prof.consecutiveAttacks = (prof.consecutiveAttacks || 0) + 1;
+                      } else {
+                          prof.consecutiveAttacks = 1;
+                          prof.lastAttackZone = atkZone;
+                      }
+                      prof.ourAttackHistory.push(atkZone);
+                      if (prof.ourAttackHistory.length > 20) prof.ourAttackHistory.shift();
+                  }
+
+                  if (scanned.oppHits) {
+                      const zones = Object.keys(scanned.oppHits).map(k => Number(k)).filter(z => !isNaN(z));
+                      if (zones.length) {
+                          prof.lastSequences.push(zones.join(','));
+                          if (prof.lastSequences.length > 10) prof.lastSequences.shift();
+                      }
+                  }
+              }
+
+              this.currentFightLog.push({
+                  t: Date.now(),
+                  fightId,
+                  opp,
+                  scanned: scanned || {}
+              });
+              if (this.currentFightLog.length > 200) this.currentFightLog.shift();
+
+              this.save();
+          },
+
+          // ========== 2. АУДИТ БОЯ ==========
+          audit(fightId, result, me, opp, live) {
+              if (!this.state.initialized) return;
+              if (!opp) return;
+
+              this.state.phase = this.PHASE.AUDITING;
+              this.state.actionLabel = 'Аудит боя';
+              const prof = this.opponents[opp];
+              if (!prof) return;
+
+               if (result === 'Победа') prof.wins = (prof.wins || 0) + 1;
+               else if (result === 'Поражение') prof.losses = (prof.losses || 0) + 1;
+               else if (result === 'Ничья') prof.draws = (prof.draws || 0) + 1;
+
+               if (!prof.resultHistory) prof.resultHistory = [];
+               prof.resultHistory.push(result === 'Победа' ? 1 : result === 'Поражение' ? 0 : 0.5);
+               if (prof.resultHistory.length > 10) prof.resultHistory.shift();
+               const recentWins = prof.resultHistory.filter(x => x === 1).length;
+               const recentTotal = prof.resultHistory.length || 1;
+               prof.recentWinRate = Math.round((recentWins / recentTotal) * 1000) / 1000;
+                const total = (prof.wins || 0) + (prof.losses || 0) + (prof.draws || 0) || 1;
+                const overallWinRate = (prof.wins || 0) / total;
+                prof.drift = Math.abs(prof.recentWinRate - overallWinRate);
+                prof.coldStart = total < 5;
+
+                // Детекция смены стиля оппонента
+                try { this.detectStyleChange(prof); } catch (e) { }
+
+                // Завершаем метрики текущего раунда/боя по зоне
+                if (prof.lastTurnResult) {
+                    const zm = prof.zoneMetrics || {};
+                    const lastZone = prof.lastTurnResult.zone;
+                    if (zm[lastZone]) {
+                        const entry = zm[lastZone];
+                        entry.rounds = (entry.rounds || 0) + 1;
+                        if (prof.lastTurnResult.outcome === 'hit') entry.hit = (entry.hit || 0) + 1;
+                        else if (prof.lastTurnResult.outcome === 'block') entry.block = (entry.block || 0) + 1;
+                        else if (prof.lastTurnResult.outcome === 'miss') entry.miss = (entry.miss || 0) + 1;
+                        zm[lastZone] = entry;
+                        prof.zoneMetrics = zm;
+                    }
+                    prof.lastTurnResult = null;
+                }
+
+                if (live && typeof live.turnNumber === 'number') {
+                  prof.fightLengths.push(live.turnNumber);
+                  if (prof.fightLengths.length > 20) prof.fightLengths.shift();
+                  const sum = prof.fightLengths.reduce((a, b) => a + b, 0);
+                  prof.avgFightLength = Math.round(sum / prof.fightLengths.length);
+              }
+
+               this.extractPatterns(prof);
+               this.recalculateReliability(prof);
+               if (prof.coldStart) prof.reliability = Math.min(prof.reliability, 0.35);
+               if ((prof.drift || 0) > 0.35) prof.reliability = Math.max(0.1, prof.reliability * 0.7);
+
+              // Статистика формулы после боя
+              const fs = this.state.formulaStats;
+              fs.totalFights = (fs.totalFights || 0) + 1;
+              if (result === 'Победа') fs.wins = (fs.wins || 0) + 1;
+              else if (result === 'Поражение') fs.losses = (fs.losses || 0) + 1;
+              fs.winRate = Math.round((fs.wins / fs.totalFights) * 1000) / 1000;
+
+              this.state.phase = this.PHASE.IDLE;
+
+              // Дообучение весов на основе сравнений рекомендация vs факт за этот бой
+              const comps = this.state.currentFightComparisons || [];
+              if (comps.length > 0) {
+                  const matches = comps.filter(c => c.matchAtk).length;
+                  const matchRate = matches / comps.length;
+                  const w = this.state.formulaWeights;
+                  if (matchRate > 0.6) {
+                      w.hitWeight = Math.min(5.0, w.hitWeight + 0.05);
+                      w.blockPenalty = Math.max(0.5, w.blockPenalty - 0.02);
+                      w.protectPenalty = Math.max(0.5, w.protectPenalty - 0.02);
+                  } else if (matchRate < 0.3) {
+                      w.hitWeight = Math.max(0.5, w.hitWeight - 0.05);
+                      w.blockPenalty = Math.min(5.0, w.blockPenalty + 0.05);
+                  }
+                  aLog('[DEN] Дообучение по сравнениям: совпадений ' + matches + '/' + comps.length + ' (' + Math.round(matchRate * 100) + '%)');
+                  this.state.currentFightComparisons = [];
+              }
+
+              // Регрессия весов к базовым если винрейт упал
+              this.regressWeights();
+
+              this.updateDevelopmentStage();
+              this.state.actionLabel = 'Анализирую данные';
+              this.save();
+
+              aLog('[DEN] Аудит боя #' + fightId + ' против ' + opp + ': ' + result + '. Надёжность модели: ' + (prof.reliability * 100).toFixed(0) + '%. Формула: ' + fs.totalFights + ' боёв, винрейт ' + (fs.winRate * 100).toFixed(0) + '%');
+          },
+
+          extractPatterns(prof) {
+              const seqs = prof.lastSequences || [];
+              if (seqs.length < 3) return;
+
+              const pairs = {};
+              const triples = {};
+
+              seqs.forEach(s => {
+                  const parts = s.split(',').map(Number).filter(z => !isNaN(z));
+                  for (let i = 0; i < parts.length - 1; i++) {
+                      const p = parts[i] + '→' + parts[i + 1];
+                      pairs[p] = (pairs[p] || 0) + 1;
+                  }
+                  for (let i = 0; i < parts.length - 2; i++) {
+                      const t = parts[i] + '→' + parts[i + 1] + '→' + parts[i + 2];
+                      triples[t] = (triples[t] || 0) + 1;
+                  }
+              });
+
+              prof.patterns = {
+                  pairs: Object.entries(pairs).sort((a, b) => b[1] - a[1]).slice(0, 10),
+                  triples: Object.entries(triples).sort((a, b) => b[1] - a[1]).slice(0, 10)
+              };
+          },
+
+          recalculateReliability(prof) {
+              const total = (prof.wins || 0) + (prof.losses || 0) + (prof.draws || 0);
+              const attacks = Object.values(prof.zoneAttacks || {}).reduce((a, b) => a + b, 0);
+              let rel = 0.1;
+              rel += Math.min(total * 0.05, 0.4);
+              rel += Math.min(attacks * 0.01, 0.3);
+              rel += Math.min(Object.keys(prof.patterns || {}).length * 0.02, 0.2);
+              prof.reliability = Math.min(Math.max(rel, 0), 1);
+          },
+
+          // ========== ОНЛАЙН-ОБНОВЛЕНИЕ ВЕСОВ ПО РЕЗУЛЬТАТУ ХОДА ==========
+          updateWeightsOnline(zone, outcome, prof) {
+              const w = this.state.formulaWeights || {};
+              const dw = this.state.defaultWeights || { hitWeight: 2.0, blockPenalty: 2.0, protectPenalty: 1.0, patternBonus: 0.2, rotatePenalty: 0.3 };
+              const lr = 0.015; //learning rate per turn
+
+              if (outcome === 'hit') {
+                  w.hitWeight = Math.min(5.0, w.hitWeight + lr);
+                  w.blockPenalty = Math.max(0.5, w.blockPenalty - lr * 0.5);
+              } else if (outcome === 'block') {
+                  w.hitWeight = Math.max(0.5, w.hitWeight - lr);
+                  w.blockPenalty = Math.min(5.0, w.blockPenalty + lr);
+                  w.protectPenalty = Math.min(3.0, w.protectPenalty + lr * 0.5);
+              } else if (outcome === 'miss') {
+                  w.rotatePenalty = Math.min(1.0, w.rotatePenalty + lr);
+                  w.blockPenalty = Math.min(5.0, w.blockPenalty + lr * 0.5);
+              }
+
+              // Запись истории весов (каждые 20 ходов, чтобы не раздувать хранилище)
+              const wh = this.state.weightHistory || [];
+              const last = wh[wh.length - 1];
+              const now = Date.now();
+              if (!last || now - last.t > 60000) {
+                  wh.push({ t: now, hitWeight: w.hitWeight, blockPenalty: w.blockPenalty, protectPenalty: w.protectPenalty, rotatePenalty: w.rotatePenalty });
+                  if (wh.length > 50) wh.shift();
+                  this.state.weightHistory = wh;
+              }
+          },
+
+          // ========== ДОВЕРИТЕЛЬНЫЕ ИНТЕРВАЛЫ (Уильсона) ==========
+          computeConfidenceInterval(successes, total, z = 1.96) {
+              if (!total || total <= 0) return { lo: 0, hi: 1, mean: 0, n: 0 };
+              const phat = successes / total;
+              const denom = 1 + z * z / total;
+              const centre = (phat + z * z / (2 * total)) / denom;
+              const rad = (z / denom) * Math.sqrt((phat * (1 - phat) + z * z / (4 * total)) / total);
+              return { lo: Math.max(0, centre - rad), hi: Math.min(1, centre + rad), mean: phat, n: total };
+          },
+
+          updateConfidenceScores(prof, zone, outcome) {
+              const cs = prof.confidenceScores || {};
+              const entry = cs[zone] || { n: 0, mean: 0, var: 0 };
+              const n = entry.n + 1;
+              const delta = (outcome === 'hit' ? 1 : 0) - entry.mean;
+              const mean = entry.mean + delta / n;
+              const var_ = entry.var + delta * ((outcome === 'hit' ? 1 : 0) - mean);
+              cs[zone] = { n, mean, var: var_ };
+              prof.confidenceScores = cs;
+              return cs[zone];
+          },
+
+          // ========== ДЕТЕКЦИЯ СМЕНЫ СТИЛЯ ОППОНЕНТА ==========
+          detectStyleChange(prof) {
+              const recent = (prof.resultHistory || []).slice(-5);
+              const older = (prof.resultHistory || []).slice(-10, -5);
+              if (recent.length < 3 || older.length < 3) return false;
+
+              const recentRate = recent.filter(x => x === 1).length / recent.length;
+              const olderRate = older.filter(x => x === 1).length / older.length;
+              const drift = Math.abs(recentRate - olderRate);
+
+              // Также сравниваем распределение зон атак оппонента
+              const recentAttacks = (prof.ourAttackHistory || []).slice(-8);
+              const olderAttacks = (prof.ourAttackHistory || []).slice(-16, -8);
+              let zoneDrift = 0;
+              if (recentAttacks.length && olderAttacks.length) {
+                  const distR = {};
+                  const distO = {};
+                  recentAttacks.forEach(z => { distR[z] = (distR[z] || 0) + 1; });
+                  olderAttacks.forEach(z => { distO[z] = (distO[z] || 0) + 1; });
+                  [1, 2, 3, 4].forEach(z => {
+                      const r = (distR[z] || 0) / Math.max(1, recentAttacks.length);
+                      const o = (distO[z] || 0) / Math.max(1, olderAttacks.length);
+                      zoneDrift += Math.abs(r - o);
+                  });
+              }
+
+              const changed = drift > 0.4 || zoneDrift > 0.5;
+              if (changed) {
+                  prof.styleChangeCount = (prof.styleChangeCount || 0) + 1;
+                  prof.styleLastDetectedAt = Date.now();
+                  prof.reliability = Math.max(0.1, prof.reliability * 0.6); // понижаем надёжность при смене стиля
+                  this.state.styleChanges = this.state.styleChanges || [];
+                  this.state.styleChanges.push({
+                      t: Date.now(),
+                      opp: prof.name,
+                      winRateDrift: drift,
+                      zoneDrift,
+                      reliability: prof.reliability
+                  });
+                  if (this.state.styleChanges.length > 30) this.state.styleChanges.shift();
+                  aLog('[DEN] Смена стиля оппонента ' + prof.name + ': дрифт винрейта ' + drift.toFixed(2) + ', зон ' + zoneDrift.toFixed(2));
+              }
+              return changed;
+          },
+
+          // ========== РЕГРЕССИЯ ВЕСОВ К БАЗОВЫМ ==========
+          regressWeights() {
+              const w = this.state.formulaWeights || {};
+              const dw = this.state.defaultWeights || { hitWeight: 2.0, blockPenalty: 2.0, protectPenalty: 1.0, patternBonus: 0.2, rotatePenalty: 0.3 };
+              const fs = this.state.formulaStats || {};
+              const winRate = fs.winRate || 0;
+              const total = fs.totalFights || 0;
+
+              // Регрессируем только если достаточно данных и винрейт упал
+              if (total < 10) return;
+              if (winRate >= 0.45) return;
+
+              const alpha = 0.05;
+              w.hitWeight = w.hitWeight * (1 - alpha) + dw.hitWeight * alpha;
+              w.blockPenalty = w.blockPenalty * (1 - alpha) + dw.blockPenalty * alpha;
+              w.protectPenalty = w.protectPenalty * (1 - alpha) + dw.protectPenalty * alpha;
+              w.rotatePenalty = w.rotatePenalty * (1 - alpha) + dw.rotatePenalty * alpha;
+
+              this.state.weightHistory = this.state.weightHistory || [];
+              this.state.weightHistory.push({ t: Date.now(), hitWeight: w.hitWeight, blockPenalty: w.blockPenalty, protectPenalty: w.protectPenalty, rotatePenalty: w.rotatePenalty, reason: 'regression' });
+              if (this.state.weightHistory.length > 50) this.state.weightHistory.shift();
+              this.state.formulaWeights = w;
+              aLog('[DEN] Регрессия весов к базовым (винрейт ' + (winRate * 100).toFixed(0) + '%)');
+          },
+
+          // ========== ОТДЕЛЬНЫЕ МОДЕЛИ ПО ТИПАМ БОЯ ==========
+          buildModelByType(oppName, fightType) {
+              const prof = this.opponents[oppName];
+              if (!prof) return null;
+              const key = fightType || 'plain';
+              const modelsByType = this.state.modelsByType || {};
+              if (!modelsByType[key]) modelsByType[key] = {};
+
+              const base = this.buildModel(oppName);
+              if (!base) return null;
+
+              // Модель собирается заново каждый раз, но помечается типом боя и буффами,
+              // которые были активны у этого оппонента под этим типом.
+              const model = {
+                  ...base,
+                  fightType: key,
+                  buffsUsed: prof.buffsUsed || {},
+                  zoneMetrics: prof.zoneMetrics || {}
+              };
+              modelsByType[key][oppName] = model;
+              this.state.modelsByType = modelsByType;
+              return model;
+          },
+
+          getModelByType(oppName, fightType) {
+              const modelsByType = this.state.modelsByType || {};
+              const key = fightType || 'plain';
+              return modelsByType[key] && modelsByType[key][oppName] ? modelsByType[key][oppName] : null;
+          },
+
+          // ========== 3. РАЗБОР ПОВЕДЕНЧЕСКОЙ МОДЕЛИ ==========
+          buildModel(oppName) {
+              const prof = this.opponents[oppName];
+              if (!prof) return null;
+
+              const totalAttacks = Object.values(prof.zoneAttacks || {}).reduce((a, b) => a + b, 0);
+              const totalDefends = Object.values(prof.zoneDefends || {}).reduce((a, b) => a + b, 0);
+
+              const model = {
+                  name: oppName,
+                  reliability: prof.reliability || 0,
+                  fights: prof.fights || 0,
+                  winRate: prof.fights ? (prof.wins / prof.fights) : 0,
+                  favoriteAttackZone: this._topZone(prof.zoneAttacks),
+                  favoriteDefendZone: this._topZone(prof.zoneDefends),
+                  attackDistribution: {},
+                  defendDistribution: {},
+                  ourAttackEffectiveness: {},
+                  patterns: prof.patterns || { pairs: [], triples: [] },
+                  tendencies: []
+              };
+
+              [1, 2, 3, 4].forEach(z => {
+                  model.attackDistribution[z] = totalAttacks ? Math.round((prof.zoneAttacks[z] || 0) / totalAttacks * 1000) / 1000 : 0;
+              });
+              [1, 2, 3, 4].forEach(z => {
+                  model.defendDistribution[z] = totalDefends ? Math.round((prof.zoneDefends[z] || 0) / totalDefends * 1000) / 1000 : 0;
+              });
+
+              const ourTotal = (prof.ourAttackResults.hit || 0) + (prof.ourAttackResults.block || 0) + (prof.ourAttackResults.miss || 0);
+              if (ourTotal > 0) {
+                  model.ourAttackEffectiveness = {
+                      hit: Math.round((prof.ourAttackResults.hit || 0) / ourTotal * 1000) / 1000,
+                      block: Math.round((prof.ourAttackResults.block || 0) / ourTotal * 1000) / 1000,
+                      miss: Math.round((prof.ourAttackResults.miss || 0) / ourTotal * 1000) / 1000
+                  };
+              }
+
+              if (model.favoriteAttackZone) {
+                  model.tendencies.push('Бьёт преимущественно в ' + (ZONES.find(x => x.id === model.favoriteAttackZone) || {}).name);
+              }
+              if (model.favoriteDefendZone) {
+                  model.tendencies.push('Защищает преимущественно ' + (ZONES.find(x => x.id === model.favoriteDefendZone) || {}).name);
+              }
+              if (model.ourAttackEffectiveness.block > 0.5) {
+                  model.tendencies.push('Часто блокирует наши атаки');
+              }
+
+              return model;
+          },
+
+          _topZone(dist) {
+              let best = 0, bestVal = -1;
+              [1, 2, 3, 4].forEach(z => {
+                  if ((dist[z] || 0) > bestVal) { bestVal = dist[z]; best = z; }
+              });
+              return bestVal > 0 ? best : 0;
+          },
+
+          // ========== 4. ОБУЧЕНИЕ МОДЕЛИ ==========
+          train() {
+              let trained = 0;
+              Object.keys(this.opponents).forEach(name => {
+                  const model = this.buildModel(name);
+                  if (model && model.reliability > 0.2) trained++;
+              });
+              this.state.phase = this.PHASE.IDLE;
+              aLog('[DEN] Обучение завершено. Моделей готово: ' + trained + ' из ' + Object.keys(this.opponents).length);
+              return trained;
+          },
+
+          // ========== 5. АДАПТАЦИЯ К СОПЕРНИКУ ==========
+          adapt(oppName, live) {
+              const prof = this.opponents[oppName];
+              if (!prof) return { adapted: false, reason: 'no_profile' };
+
+              this.state.phase = this.PHASE.ADAPTING;
+              this.state.adaptationsCount = (this.state.adaptationsCount || 0) + 1;
+
+              const model = this.buildModel(oppName);
+              const adaptation = {
+                  recommendedDefense: [],
+                  recommendedAttack: [],
+                  confidence: model ? model.reliability : 0,
+                  reasoning: [],
+                  counterBuffs: []
+              };
+
+              if (!model || !live) {
+                  this.state.phase = this.PHASE.IDLE;
+                  return adaptation;
+              }
+
+              const attDist = model.attackDistribution || {};
+              const sortedZones = [1, 2, 3, 4].slice().sort((a, b) => (attDist[b] || 0) - (attDist[a] || 0));
+              adaptation.recommendedDefense = [sortedZones[0], sortedZones[1]];
+              adaptation.reasoning.push('Защита: топ-2 зоны атаки оппонента — ' + sortedZones.map(z => (ZONES.find(x => x.id === z) || {}).name).join(', '));
+
+              const defDist = model.defendDistribution || {};
+              const weakDefense = [1, 2, 3, 4].slice().sort((a, b) => (defDist[a] || 0) - (defDist[b] || 0));
+              const bestAttack = weakDefense[0];
+              adaptation.recommendedAttack = bestAttack;
+              adaptation.reasoning.push('Атака: самая слабая защита оппонента — ' + (ZONES.find(x => x.id === bestAttack) || {}).name);
+
+              if (model.patterns && model.patterns.pairs && model.patterns.pairs.length) {
+                  const topPair = model.patterns.pairs[0];
+                  adaptation.reasoning.push('Паттерн: ' + topPair[0] + ' (уверенность ' + (topPair[1] / (prof.fights || 1) * 100).toFixed(0) + '%)');
+              }
+
+              if (model.ourAttackEffectiveness.block > 0.5) {
+                  adaptation.counterBuffs.push(3);
+              }
+              if (model.favoriteAttackZone && attDist[model.favoriteAttackZone] > 0.4) {
+                  adaptation.counterBuffs.push(8);
+              }
+
+              this.state.phase = this.PHASE.IDLE;
+              this.save();
+              return adaptation;
+          },
+
+          // ========== 5.5. ОБЩАЯ МОДЕЛЬ И ФОРМУЛА (применима к любому противнику) ==========
+          updateGeneralModel() {
+              const gm = this.state.generalModel;
+              if (!gm) return;
+
+              this.state.actionLabel = 'Обновляю модель';
+
+              // Сбрасываем и пересчитываем из всех профилей
+              gm.zoneAttackDistribution = { 1: 0, 2: 0, 3: 0, 4: 0 };
+              gm.zoneDefendDistribution = { 1: 0, 2: 0, 3: 0, 4: 0 };
+              let totalFights = 0;
+              let totalLength = 0;
+              const allPairs = {};
+              const allTriples = {};
+
+              Object.keys(this.opponents).forEach(name => {
+                  const prof = this.opponents[name];
+                  if (!prof) return;
+                  totalFights += (prof.fights || 0);
+                  totalLength += (prof.avgFightLength || 0);
+
+                  [1, 2, 3, 4].forEach(z => {
+                      gm.zoneAttackDistribution[z] = (gm.zoneAttackDistribution[z] || 0) + (prof.zoneAttacks[z] || 0);
+                      gm.zoneDefendDistribution[z] = (gm.zoneDefendDistribution[z] || 0) + (prof.zoneDefends[z] || 0);
+                  });
+
+                  if (prof.patterns && prof.patterns.pairs) {
+                      prof.patterns.pairs.forEach(p => {
+                          allPairs[p[0]] = (allPairs[p[0]] || 0) + p[1];
+                      });
+                  }
+                  if (prof.patterns && prof.patterns.triples) {
+                      prof.patterns.triples.forEach(p => {
+                          allTriples[p[0]] = (allTriples[p[0]] || 0) + p[1];
+                      });
+                  }
+              });
+
+              gm.totalFights = totalFights;
+              gm.avgFightLength = totalFights > 0 ? Math.round(totalLength / totalFights) : 0;
+
+              gm.commonPatterns.pairs = Object.entries(allPairs).sort((a, b) => b[1] - a[1]).slice(0, 10);
+              gm.commonPatterns.triples = Object.entries(allTriples).sort((a, b) => b[1] - a[1]).slice(0, 10);
+
+              this.save();
+          },
+
+          trainFormulaWeights() {
+              const stats = this.state.formulaStats;
+              if (!stats || stats.totalFights < 3) return;
+
+              this.state.actionLabel = 'Обучаю веса';
+
+              const w = this.state.formulaWeights;
+              const winRate = stats.wins / stats.totalFights;
+
+              // Если процент побед низкий — корректируем веса формулы
+              if (winRate < 0.4) {
+                  // Уменьшаем вес хит-рейта, увеличиваем штраф за блоки
+                  w.hitWeight = Math.max(0.5, w.hitWeight - 0.1);
+                  w.blockPenalty = Math.min(5.0, w.blockPenalty + 0.1);
+                  w.protectPenalty = Math.min(3.0, w.protectPenalty + 0.05);
+              } else if (winRate > 0.6) {
+                  // Укрепляем текущие веса
+                  w.hitWeight = Math.min(5.0, w.hitWeight + 0.05);
+                  w.blockPenalty = Math.max(0.5, w.blockPenalty - 0.05);
+              }
+
+              stats.winRate = Math.round(winRate * 1000) / 1000;
+              this.save();
+              aLog('[DEN] Веса формулы скорректированы. Винрейт: ' + (winRate * 100).toFixed(0) + '%');
+          },
+
+          getGeneralScore(zone, live) {
+              const gm = this.state.generalModel || {};
+              const w = this.state.formulaWeights || { hitWeight: 2, blockPenalty: 2, protectPenalty: 1, patternBonus: 0.2, rotatePenalty: 0.3 };
+
+              const totalAttacks = Object.values(gm.zoneAttackDistribution || {}).reduce((a, b) => a + b, 0);
+              const totalDefends = Object.values(gm.zoneDefendDistribution || {}).reduce((a, b) => a + b, 0);
+
+              const attackChance = totalAttacks > 0 ? (gm.zoneAttackDistribution[zone] || 0) / totalAttacks : 0.25;
+              const defendChance = totalDefends > 0 ? (gm.zoneDefendDistribution[zone] || 0) / totalDefends : 0.25;
+
+              // Базовая формула: шанс попадания минус защита оппонента минус шанс что он защитит эту зону
+              let score = (1 - attackChance) * w.hitWeight - defendChance * w.protectPenalty;
+
+              // Штраф за повтор той же зоны если она часто блокируется в общей модели
+              if (live && live.attacks && live.attacks.length) {
+                  const lastAtk = live.attacks[live.attacks.length - 1];
+                  if (zone === lastAtk) {
+                      score -= w.rotatePenalty;
+                  }
+              }
+
+              // Бонус за паттерны общей модели
+              if (gm.commonPatterns && gm.commonPatterns.pairs && gm.commonPatterns.pairs.length) {
+                  const topPair = gm.commonPatterns.pairs[0];
+                  const pairZone = Number(topPair[0].split('→')[1]);
+                  if (pairZone === zone) {
+                      score += w.patternBonus;
+                  }
+              }
+
+              return score;
+          },
+
+          analyzeHistory() {
+              try {
+                  const history = typeof arenaHistoryLoad === 'function' ? arenaHistoryLoad() : {};
+                  const keys = Object.keys(history);
+                  if (keys.length === 0) return;
+
+                  let analyzed = 0;
+                  keys.forEach(fid => {
+                      const h = history[fid];
+                      if (!h || !h.events || h.events.length === 0) return;
+                      analyzed++;
+
+                      // Извлекаем зоны атаки/защиты из истории
+                      h.events.forEach(ev => {
+                          if (ev.type === 'round' && ev.data) {
+                              const d = ev.data;
+                              if (d.attackZone) {
+                                  // Записываем в общую модель
+                                  const gm = this.state.generalModel;
+                                  if (gm) {
+                                      gm.zoneAttackDistribution = gm.zoneAttackDistribution || { 1: 0, 2: 0, 3: 0, 4: 0 };
+                                      gm.zoneDefendDistribution = gm.zoneDefendDistribution || { 1: 0, 2: 0, 3: 0, 4: 0 };
+                                  }
+                              }
+                          }
+                      });
+                  });
+
+                  if (analyzed > 0) {
+                      aLog('[DEN] Проанализировано ' + analyzed + ' боёв из истории');
+                  }
+              } catch (e) {
+                  aLog('[DEN] Ошибка анализа истории: ' + e);
+              }
+          },
+
+          backgroundAudit() {
+              // Фоновый пересчет между боями
+              this.state.phase = this.PHASE.AUDITING;
+              this.state.actionLabel = 'Обучаюсь';
+              // Анализ истории боев (если доступна)
+              try { this.analyzeHistory(); } catch (e) { }
+              this.updateGeneralModel();
+              this.trainFormulaWeights();
+              this.updateDevelopmentStage();
+              this.state.phase = this.PHASE.IDLE;
+              this.state.actionLabel = 'Анализирую данные';
+              this.save();
+              aLog('[DEN] Фоновый аудит завершен. Общая модель обновлена.');
+          },
+
+          // ========== ЗАПИСЬ ФАКТИЧЕСКОГО ВЫБОРА ДЛЯ СРАВНЕНИЯ С РЕКОМЕНДАЦИЕЙ ==========
+          recordActualPick(pick, live) {
+              if (!this.state.initialized) return;
+              const rec = this.state.lastRecommendation;
+              if (!rec) return;
+
+              // Накапливаем сравнение рекомендация vs факт в рамках текущего боя
+              if (!this.state.currentFightComparisons) this.state.currentFightComparisons = [];
+
+              const comparison = {
+                  turn: rec.turn || (live && live.turnNumber) || 0,
+                  recAtk: rec.atk,
+                  recDef: rec.def,
+                  recSource: rec.source,
+                  recConfidence: rec.confidence,
+                  actualAtk: pick ? pick.atk : 0,
+                  actualDef: pick ? pick.def : [0, 0],
+                  matchAtk: pick && pick.atk === rec.atk,
+                  matchDef: pick && JSON.stringify(pick.def) === JSON.stringify(rec.def)
+              };
+
+              this.state.currentFightComparisons.push(comparison);
+
+              // Логируем ошибку предсказания (рекомендация vs факт)
+              if (rec && rec.source && rec.source.startsWith('DEN')) {
+                  const err = {
+                      t: Date.now(),
+                      turn: comparison.turn,
+                      recAtk: comparison.recAtk,
+                      actualAtk: comparison.actualAtk,
+                      matchAtk: comparison.matchAtk,
+                      recDef: comparison.recDef,
+                      actualDef: comparison.actualDef,
+                      matchDef: comparison.matchDef,
+                      confidence: comparison.recConfidence,
+                      source: rec.source,
+                      opp: this.state.currentOpponent || '',
+                      fightId: this.state.currentFightId || ''
+                  };
+                  const pe = this.state.predictionErrors || [];
+                  pe.push(err);
+                  if (pe.length > 100) pe.shift();
+                  this.state.predictionErrors = pe;
+
+                  // Если предсказание не совпало с фактом — фиксируем как ошибку
+                  if (!comparison.matchAtk) {
+                      aLog('[DEN] Ошибка предсказания: rec atk=' + comparison.recAtk + ', факт atk=' + comparison.actualAtk + ' (уверенность ' + Math.round((comparison.recConfidence || 0) * 100) + '%)');
+                  }
+              }
+
+              // Мгновенное дообучение весов: если рекомендация совпала с фактом и это DEN-источник — укрепляем веса
+              if (rec.source.startsWith('DEN') && comparison.matchAtk) {
+                  const w = this.state.formulaWeights;
+                  w.hitWeight = Math.min(5.0, w.hitWeight + 0.02);
+                  w.blockPenalty = Math.max(0.5, w.blockPenalty - 0.01);
+              }
+              // Если рекомендация не совпала с фактом, а факт принёс результат (hit) — корректируем в сторону факта
+              if (rec.source.startsWith('DEN') && !comparison.matchAtk && live && live.attacks && live.attacks.length) {
+                  const lastOutcome = live.outcomes && live.outcomes.length ? live.outcomes[live.outcomes.length - 1] : '';
+                  if (lastOutcome === 'hit') {
+                      // Факт сработал лучше рекомендации — подтягиваем веса к факту
+                      const w = this.state.formulaWeights;
+                      w.hitWeight = Math.max(0.5, w.hitWeight - 0.02);
+                  }
+              }
+
+              this.save();
+              aLog('[DEN] Сравнение рекомендации vs факт: recommend atk=' + rec.atk + ', actual atk=' + (pick ? pick.atk : '?') + ', match=' + comparison.matchAtk);
+          },
+
+          // ========== 6. ПРИНЯТИЕ РЕШЕНИЙ (управление боем) ==========
+          decide(live, plan, buffs) {
+              if (!this.state.initialized) return null;
+
+               this.state.phase = this.PHASE.DECIDING;
+               this.state.actionLabel = 'Анализирую ход';
+               this.state.decisionsCount = (this.state.decisionsCount || 0) + 1;
+              this.state.lastDecisionAt = Date.now();
+
+              const opp = live ? (this.state.currentOpponent || '') : '';
+              const prof = opp ? this.opponents[opp] : null;
+              const fightType = plan || 'plain';
+              const model = prof ? this.buildModelByType(opp, fightType) : null;
+              const useGeneral = !model || model.reliability < 0.3 || (prof && prof.coldStart);
+
+              const decision = {
+                  atk: 0,
+                  def: [0, 0],
+                  style: plan,
+                  confidence: 0,
+                  source: 'default',
+                  reasoning: [],
+                  ci: { lo: 0, hi: 1, mean: 0, n: 0 },
+                  coldStart: false
+              };
+
+              if (!live) {
+                  decision.source = 'default';
+                  decision.confidence = 0.1;
+                  decision.reasoning.push('Нет данных боя, используется стандартная тактика');
+                  this.state.lastRecommendation = { atk: decision.atk, def: decision.def, source: decision.source, confidence: decision.confidence, reasoning: decision.reasoning, turn: (live && live.turnNumber) || 0 };
+                  this.state.phase = this.PHASE.IDLE;
+                  return decision;
+              }
+
+              // Холодный старт: недостаточно данных о сопернике — общая модель с низкой уверенностью
+              if (prof && prof.coldStart) {
+                  decision.coldStart = true;
+                  decision.reasoning.push('Холодный старт: недостаточно данных о сопернике (' + ((prof.fights || 0)) + ' боя)');
+              }
+
+              // Если нет данных о сопернике или надёжность низкая — используем общую модель
+              if (useGeneral) {
+                  const gm = this.state.generalModel || {};
+                  const gmTotalFights = gm.totalFights || 0;
+                  if (gmTotalFights > 0) {
+                      decision.source = 'DEN-general';
+                      decision.confidence = 0.25;
+                      decision.reasoning.push('Недостаточно данных о сопернике — применяется общая формула DEN');
+                      const ci = this.computeConfidenceInterval(gm.wins || 0, gmTotalFights);
+                      decision.ci = ci;
+                      decision.confidence = ci.mean;
+                  } else {
+                      decision.source = 'default';
+                      decision.confidence = 0.1;
+                      decision.reasoning.push('Нет данных ни о сопернике, ни в общей модели — стандартная тактика');
+                      this.state.lastRecommendation = { atk: decision.atk, def: decision.def, source: decision.source, confidence: decision.confidence, reasoning: decision.reasoning, turn: (live && live.turnNumber) || 0 };
+                      this.state.phase = this.PHASE.IDLE;
+                      return decision;
+                  }
+              } else {
+                  decision.source = 'DEN';
+                  decision.reasoning.push('Данные о сопернике есть — применяется персонализированная формула DEN');
+                  const ci = this.computeConfidenceInterval(prof.wins || 0, prof.fights || 1);
+                  decision.ci = ci;
+                  decision.confidence = Math.min(ci.mean + (ci.hi - ci.lo) * 0.3, 0.95);
+              }
+
+              decision.confidence = Math.min(decision.confidence, 0.95);
+
+              const attDist = model.attackDistribution || {};
+              const defDist = model.defendDistribution || {};
+
+              // ========== ВЫБОР ЗОНЫ АТАКИ ==========
+              // Принцип: бьём в зону только пока удары проходят (hit).
+              // При блоке — немедленная ротация, не возвращаемся в эту зону.
+              // Не бьём в зоны, которые противник активно защищает.
+              const lastAtk = (live.attacks && live.attacks.length) ? Number(live.attacks[live.attacks.length - 1]) : 0;
+              const lastBlockedZones = recentBlockedZones(live);
+              const lastAtkBlocked = !!lastAtk && (lastBlockedZones.includes(lastAtk) || Number(live.consecutiveBlocked && live.consecutiveBlocked[lastAtk]) > 0);
+
+              const w = this.state.formulaWeights || { hitWeight: 2, blockPenalty: 2, protectPenalty: 1, patternBonus: 0.2, rotatePenalty: 0.3 };
+
+              const zoneScores = [];
+              [1, 2, 3, 4].forEach(z => {
+                  const byZone = prof.ourAttacksByZone && prof.ourAttacksByZone[z] ? prof.ourAttacksByZone[z] : { hit: 0, block: 0, miss: 0 };
+                  const total = byZone.hit + byZone.block + byZone.miss;
+                  const hitRate = total > 0 ? byZone.hit / total : 0.25;
+                  const blockRate = total > 0 ? byZone.block / total : 0;
+                  const protectChance = defDist[z] || 0;
+
+                  // Формула DEN: hitRate * hitWeight - blockRate * blockPenalty + (1 - protectChance) * protectPenalty
+                  let score = hitRate * w.hitWeight - blockRate * w.blockPenalty + (1 - protectChance) * w.protectPenalty;
+
+                  // Доверительный интервал по попаданиям в зону — снижаем скор при неопределённости (мало данных)
+                  const cs = prof.confidenceScores && prof.confidenceScores[z];
+                  if (cs && cs.n > 0) {
+                      const ci = this.computeConfidenceInterval(Math.round(cs.mean * cs.n), cs.n);
+                      const ciWidth = ci.hi - ci.lo;
+                      score *= (1 - ciWidth * 0.5); // чем шире интервал, тем ниже скор
+                  } else if (total === 0) {
+                      score *= 0.6; // штраф за зону без данных
+                  }
+
+                  // Если используется общая модель — добавляем общий скор
+                  if (useGeneral) {
+                      const genScore = this.getGeneralScore(z, live);
+                      score = score * 0.4 + genScore * 0.6;
+                  }
+
+                  // Если последний удар в эту зону был заблокирован — категорический штраф
+                  if (z === lastAtk && lastAtkBlocked) {
+                      score = -10;
+                  }
+
+                  // Если Opp защищает эту зону чаще 40% — штраф
+                  if (protectChance > 0.4) {
+                      score -= 1;
+                  }
+
+                  zoneScores.push({ zone: z, score, hitRate, blockRate, protectChance });
+              });
+
+              // Сортируем по score убыванию
+              zoneScores.sort((a, b) => b.score - a.score);
+
+              let bestAtk = zoneScores[0].zone;
+
+              // Если топ-2 зоны имеют близкие score (в пределах 0.3) — добавляем неопределённости
+              if (zoneScores.length > 1 && Math.abs(zoneScores[0].score - zoneScores[1].score) < 0.3 && Math.random() < 0.3) {
+                  bestAtk = zoneScores[1].zone;
+              }
+
+              // Не бьём в зону, только что заблокированную, если есть альтернатива
+              const blockedSet = new Set(lastBlockedZones);
+              if (blockedSet.has(bestAtk)) {
+                  const alt = zoneScores.find(s => !blockedSet.has(s.zone));
+                  if (alt) {
+                      bestAtk = alt.zone;
+                      decision.reasoning.push('Ротация: ' + (ZONES.find(x => x.id === bestAtk) || {}).name + ' не была только что заблокирована');
+                  }
+              }
+
+              // Если лучшая зона имеет отрицательный score — выбираем любую кроме той где был блок
+              if (zoneScores[0].score < 0) {
+                  const alternatives = [1, 2, 3, 4].filter(z => z !== lastAtk);
+                  bestAtk = alternatives[Math.floor(Math.random() * alternatives.length)];
+                  decision.reasoning.push('Все зоны неэффективны — ротация fuera от последней цели');
+              } else {
+                  const zb = ZONES.find(x => x.id === bestAtk) || {};
+                  decision.reasoning.push('Атака в ' + zb.name + ' (hit ' + Math.round(zoneScores[0].hitRate * 100) + '%, block ' + Math.round(zoneScores[0].blockRate * 100) + '%, защита опп. ' + Math.round(zoneScores[0].protectChance * 100) + '%)');
+              }
+
+              decision.atk = bestAtk;
+              decision.confidence += 0.4;
+
+              // ========== ВЫБОР ЗОН ЗАЩИТЫ ==========
+              const defRanked = [1, 2, 3, 4].slice().sort((a, b) => (attDist[b] || 0) - (attDist[a] || 0));
+              decision.def = [defRanked[0], defRanked[1]];
+              decision.confidence += 0.3;
+              decision.reasoning.push('Защита против предпочтений оппонента: ' + defRanked.slice(0, 2).map(z => (ZONES.find(x => x.id === z) || {}).name).join(' + '));
+
+              // ========== ПРЕДСКАЗАНИЕ ПАТТЕРНОВ ОППОНЕНТА ==========
+              if (model.patterns && model.patterns.pairs && model.patterns.pairs.length > 0) {
+                  const lastOppZone = this._lastOpponentAttackZone(live);
+                  if (lastOppZone) {
+                      const matching = model.patterns.pairs.find(p => p[0].startsWith(lastOppZone + '→'));
+                      if (matching) {
+                          const nextZone = Number(matching[0].split('→')[1]);
+                          if (!decision.def.includes(nextZone)) {
+                              decision.def[1] = nextZone;
+                          }
+                          decision.confidence += 0.2;
+                          decision.reasoning.push('Предсказание паттерна: следующий удар оппонента — ' + (ZONES.find(x => x.id === nextZone) || {}).name);
+                      }
+                  }
+              }
+
+              // Корректировка уверенности через доверительный интервал и холодный старт
+              if (decision.ci && decision.ci.n > 0) {
+                  const ciWidth = decision.ci.hi - decision.ci.lo;
+                  decision.confidence = decision.confidence * (1 - ciWidth * 0.4);
+              }
+              if (decision.coldStart) {
+                  decision.confidence = Math.min(decision.confidence, 0.35);
+                  decision.reasoning.push('Уверенность снижена из-за холодного старта');
+              }
+              decision.confidence = Math.max(0, Math.min(decision.confidence, 0.95));
+
+              // Статистика формулы
+              const fs = this.state.formulaStats;
+              if (decision.source === 'DEN') fs.denDecisions = (fs.denDecisions || 0) + 1;
+              else if (decision.source === 'DEN-general') fs.denDecisions = (fs.denDecisions || 0) + 1;
+              else fs.defaultDecisions = (fs.defaultDecisions || 0) + 1;
+
+              this.state.phase = this.PHASE.IDLE;
+              this.state.lastConfidence = decision.confidence;
+              this.state.lastRecommendation = { atk: decision.atk, def: decision.def, source: decision.source, confidence: decision.confidence, reasoning: decision.reasoning, turn: (live && live.turnNumber) || 0, ci: decision.ci, coldStart: decision.coldStart };
+              this.lastDecision = decision;
+              this.updateDevelopmentStage();
+              this.state.actionLabel = 'Анализирую данные';
+              this.save();
+              return decision;
+          },
+
+          _lastOpponentAttackZone(live) {
+              if (!live || !live.oppRecentAttacks || !live.oppRecentAttacks.length) return 0;
+              return live.oppRecentAttacks[live.oppRecentAttacks.length - 1];
+          },
+
+          lifecycleTick() {
+              if (!this.state.initialized) return;
+              if (this.state.currentFightId && this.state.phase === this.PHASE.IDLE) {
+                  this.state.phase = this.PHASE.COLLECTING;
+              }
+          },
+
+          resetFight() {
+              this.state.currentFightId = '';
+              this.state.currentOpponent = '';
+              this.currentFightLog = [];
+              this.state.phase = this.PHASE.IDLE;
+          }
+      };
+
       const STEP_CONFIRM_MS = 400;
       const STEP_RETRY_MS = 2500;
       const STEP_MAX_ATTEMPTS = 1;
@@ -30486,16 +31961,22 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
               clearTimeout(timeoutId);
           }
       }
-       function scheduleBlocked() {
-           const perDay = Number(cfg.battlesPerDay) || 0;
-           const today = loadDailyProgress();
-           const pending = 0;
-           aLog('Допуск к записи: источник=MYWAY_ARENA_DAILY_V1, подтверждённые бои за день=' + today.battles + ', доступно=' + Math.max(0, perDay - today.battles) + ', лимит=' + perDay + ', ожидающих=' + pending + ', решение=' + (today.battles >= perDay ? 'ЗАПРЕЩЕНО' : 'РАЗРЕШЕНО'));
-           if (perDay <= 0) return null;
-           if (today.battles >= perDay) return 'Лимит боёв за день исчерпан (' + today.battles + '/' + perDay + ')';
-           if (Date.now() < scheduledTimeToday()) return 'Ждём расписание: ' + (cfg.scheduleTime || '11:15');
-           return null;
-       }
+function scheduleBlocked(data) {
+            const perDay = Number(cfg.battlesPerDay) || 0;
+            const today = loadDailyProgress();
+            const pending = 0;
+            aLog('Допуск к записи: источник=MYWAY_ARENA_DAILY_V1, подтверждённые бои за день=' + today.battles + ', доступно=' + Math.max(0, perDay - today.battles) + ', лимит=' + perDay + ', ожидающих=' + pending + ', решение=' + (today.battles >= perDay ? 'ЗАПРЕЩЕНО' : 'РАЗРЕШЕНО'));
+            if (perDay <= 0) return null;
+            if (today.battles >= perDay) return 'Лимит боёв за день исчерпан (' + today.battles + '/' + perDay + ')';
+            if (data && data.schedule) {
+                const sch = data.schedule;
+                if (sch.open && sch.enabled !== false) return null;
+                const when = sch.nextJoinLabel || (sch.refreshAt ? new Date(Number(sch.refreshAt) * 1000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '');
+                return 'Ждём расписание' + (when ? ': ' + when : ' Арены.');
+            }
+            if (Date.now() < scheduledTimeToday()) return 'Ждём расписание: ' + (cfg.scheduleTime || '11:15');
+            return null;
+        }
       function fightId() {
           const m = (location.pathname || '').match(/\/fight\/(\d+)/);
           return m ? m[1] : '';
@@ -30859,6 +32340,19 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
           return candidates[0] || pool[0] || 4;
       }
 
+      function recentBlockedZones(live) {
+          if (!live) return [];
+          const attacks = Array.isArray(live.attacks) ? live.attacks : [];
+          const outcomes = Array.isArray(live.outcomes) ? live.outcomes : [];
+          const fromTurns = [];
+          const n = Math.min(attacks.length, outcomes.length);
+          for (let i = n - 1; i >= 0 && fromTurns.length < 5; i--) {
+              if (outcomes[i] === 'block') fromTurns.push(Number(attacks[i]));
+          }
+          const fromSaved = Array.isArray(live.opponentRecentBlocks) ? live.opponentRecentBlocks.map(Number) : [];
+          return fromTurns.concat(fromSaved).filter((z, idx, arr) => z >= 1 && z <= 4 && arr.indexOf(z) === idx).slice(0, 5);
+      }
+
       // ===== ArenaTactic: адаптивный выбор направления атаки (режим «Без усилений») =====
       // Оценивает каждую зону отдельно, разделяя урон и вероятность защиты.
       function arenaTacticScore(live, armor, lastAttackZone) {
@@ -30873,7 +32367,10 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
           const oppBlocks = live.oppBlockCounts || { 1: 0, 2: 0, 3: 0, 4: 0 };
           const attacks = live.attacks || [];
           const outcomes = live.outcomes || [];
-          const opponentRecentBlocks = live.opponentRecentBlocks || [];
+          const blockedZones = recentBlockedZones(live);
+          const last = attacks.length ? Number(attacks[attacks.length - 1]) : 0;
+          const lastOutcome = outcomes.length ? outcomes[outcomes.length - 1] : '';
+          const lastBlocked = !!last && (Number(consecutiveBlocked[last]) > 0 || lastOutcome === 'block');
 
           const scores = {};
           const details = {};
@@ -30954,11 +32451,17 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
               }
 
               // Жёсткий штраф за зоны, где противник недавно блокировал наши атаки
-              if (opponentRecentBlocks.includes(id)) {
-                  const recencyIdx = opponentRecentBlocks.indexOf(id);
+              if (blockedZones.includes(id)) {
+                  const recencyIdx = blockedZones.indexOf(id);
                   // Чем недавнее блокирование, тем выше штраф: 1-е = -4.0, 2-е = -3.0, 3-е = -2.0, 4-е = -1.0, 5-е = -0.5
                   const recencyPenalty = [4.0, 3.0, 2.0, 1.0, 0.5][recencyIdx] || 0;
                   score -= recencyPenalty;
+              }
+
+              if (id === last && lastBlocked) {
+                  score = -1000;
+              } else if (id === last && lastOutcome === 'miss') {
+                  score -= 100;
               }
 
               // Учитываем общую статистику блоков противника в зоне
@@ -31826,16 +33329,24 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
           saveStats();
           arenaHistorySetResult(id, result);
           if (arenaPaintHistory) arenaPaintHistory();
-          rememberHistory({
-              id: id,
-              at: new Date().toISOString(),
-              result: result,
-              points: pts,
-              strategy: cfg.strategy,
-              me: me,
-              opp: opp,
-              log: logText().slice(0, 1500)
-          });
+           rememberHistory({
+               id: id,
+               at: new Date().toISOString(),
+               result: result,
+               points: pts,
+               strategy: cfg.strategy,
+               me: me,
+               opp: opp,
+               log: logText().slice(0, 1500)
+           });
+
+            try {
+                const live = liveState();
+                DEN.audit(id, result, me, opp, live);
+            } catch (e) {
+                aLog('[DEN] Ошибка аудита боя: ' + e);
+            }
+            try { paintDEN(); } catch (e) { }
           aLog('Итог: ' + stats.lastResult + '. Боёв за неделю: ' + stats.fights);
           // Также обновляем A.lastStatsData, чтобы статистика была актуальна на всех страницах
           if (week || wins) {
@@ -31866,10 +33377,11 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
           } else {
               A.nextRegistrationAt = 0;
           }
-          A.registrationSource = '';
-          A.registrationDetectedAt = 0;
-          setPhase('waiting_registration', 'очікування вікна запису');
-      }
+           A.registrationSource = '';
+           A.registrationDetectedAt = 0;
+           setPhase('waiting_registration', 'очікування вікна запису');
+           DEN.resetFight();
+       }
 
       function zoneBox(name, value) {
           const el = document.querySelector('input[name="' + name + '"][value="' + value + '"]');
@@ -31987,13 +33499,25 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
           if (!atkBox) { aLog('Бой: zoneBox blindfight-attack attack_1 не найден'); A.busy = false; return; }
           aLog('Бой: все проверки пройдены, выбор зон...');
           const live = liveState();
-          rememberTurn(live, scanned);
-          const fightMatch = (location.pathname || '').match(/\/fight\/(\d+)/);
-          const fid = fightMatch ? fightMatch[1] : '';
-          const strat = STRATS[cfg.strategy] || STRATS.rampart;
+           rememberTurn(live, scanned);
+           const fightMatch = (location.pathname || '').match(/\/fight\/(\d+)/);
+           const fid = fightMatch ? fightMatch[1] : '';
+           DEN.collect(fid, me, opp, live, scanned);
+           const strat = STRATS[cfg.strategy] || STRATS.rampart;
           aLog('Бой: режим=' + (cfg.strategy || 'неизвестно') + ', план=' + strat.plan + ', заголовок=' + strat.title);
-          const pick = forcedPick || pickZones(strat.plan, live);
-          if (!pick || typeof pick.atk !== 'number' || !Array.isArray(pick.def) || pick.def.length < 2) {
+            const pick = (() => {
+                if (forcedPick) return forcedPick;
+                // DEN всегда анализирует бой, но управляет только когда доверие включено
+                const denDecision = DEN.decide(live, strat.plan, (live && live.buffs) || []);
+                if (DEN.state.trust && denDecision && denDecision.source === 'DEN' && denDecision.confidence >= 0.3) {
+                    aLog('Бой: DEN управление — ' + denDecision.reasoning.join('; '));
+                    return { atk: denDecision.atk, def: denDecision.def, style: 'den' };
+                }
+                return pickZones(strat.plan, live);
+            })();
+            try { paintDEN(); } catch (e) { }
+            try { DEN.recordActualPick(pick, live); } catch (e) { aLog('[DEN] Ошибка записи фактического выбора: ' + e); }
+            if (!pick || typeof pick.atk !== 'number' || !Array.isArray(pick.def) || pick.def.length < 2) {
               aLog('Бой: pickZones вернул некорректный результат: ' + JSON.stringify(pick) + ', план=' + strat.plan + ', стиль=' + (pick && pick.style));
               A.busy = false;
               return;
@@ -32477,7 +34001,7 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
           // Если мы в фазе registering — выполняем регистрацию
 if (A.phase === 'registering') {
             if (cfg.autoJoin && windowOpen) {
-                const blocked = scheduleBlocked();
+                const blocked = scheduleBlocked(data);
                 if (blocked) {
                     if (/Ждём расписание/.test(blocked)) setPhase('wait_window', blocked);
                     else setPhase('cooldown', blocked);
@@ -32605,7 +34129,7 @@ if (A.phase === 'registering') {
 
           // Стандартная логика автозаписи для совместимости (когда не в registration_available/registering)
           if (cfg.autoJoin && windowOpen && isLive() && A.phase !== 'waiting_registration') {
-              const blocked = scheduleBlocked();
+              const blocked = scheduleBlocked(data);
               if (blocked) {
                   if (/Ждём расписание/.test(blocked)) setPhase('wait_window', blocked);
                   else setPhase('cooldown', blocked);
@@ -33088,12 +34612,15 @@ function evaluateChameleonCombination(items, oppHp, ourHp, ratio, policyCfg) {
            const minScore = policyCfg ? policyCfg.minScore : 50;
            const prefer = policyCfg ? policyCfg.prefer : 'mixed';
 
-           // Сигналы для принятия решения
-           const stats = A.lastStatsData || {};
-           const series = (stats && typeof stats.wins === 'number') ? stats.wins : 0;
-          const fights = (stats && typeof stats.fights === 'number') ? stats.fights : 0;
-          const place = (A.lastStatsData && A.lastStatsData.playerPlace != null) ? A.lastStatsData.playerPlace : null;
-          const soap = (arenaDisplayData && arenaDisplayData.soapAmount != null) ? arenaDisplayData.soapAmount : 0;
+const stats = A.lastStatsData || {};
+            const seriesSource = (arenaDisplayData && arenaDisplayData.playerSeries != null)
+                ? arenaDisplayData.playerSeries
+                : (stats.playerSeries != null ? stats.playerSeries : 0);
+            const series = Number(seriesSource) || 0;
+            const fights = (stats && typeof stats.fights === 'number') ? stats.fights : 0;
+            const place = (A.lastStatsData && A.lastStatsData.playerPlace != null) ? A.lastStatsData.playerPlace : null;
+            const soap = (arenaDisplayData && arenaDisplayData.soapAmount != null) ? arenaDisplayData.soapAmount : 0;
+            aLog('Подготовка: Хамелеон — серия побед=' + series + ' (источник=' + ((arenaDisplayData && arenaDisplayData.playerSeries != null) ? 'экран/экономика' : 'API статистики') + ')');
 
           // Проверка наличия баффа 24 (Несгораемая серия) в сумке
           const hasBuff24 = Number(bag['arena_item24'] || 0) > 0;
@@ -33381,15 +34908,18 @@ function evaluateChameleonCombination(items, oppHp, ourHp, ratio, policyCfg) {
               // registered, wait_fight) требуют продолжения работы даже на других страницах.
               const isArenaRelated = path.includes('/fight/') || path.includes('/arena/') || path.includes('/garage/') || path.includes('/player/') || path.includes('/alley/');
               const activePhases = ['waiting_registration', 'registration_available', 'wait_window', 'registering', 'registered', 'wait_fight'];
-              if (!isArenaRelated && activePhases.indexOf(A.phase) === -1 && !A.busy) {
-                  return;
-              }
-              aLog('Тик: фаза=' + A.phase + ', путь=' + path + ', busy=' + A.busy + ', stepSent=' + A.stepSent + ', arenaPrepReady=' + A.arenaPrepReady + ', arenaPrepVerified=' + A.arenaPrepVerified);
+               if (!isArenaRelated && activePhases.indexOf(A.phase) === -1 && !A.busy) {
+                   return;
+               }
+               // Обновление панели DEN на каждом тике (независимо от фазы)
+               try { paintDEN(); } catch (e) { }
+               aLog('Тик: фаза=' + A.phase + ', путь=' + path + ', busy=' + A.busy + ', stepSent=' + A.stepSent + ', arenaPrepReady=' + A.arenaPrepReady + ', arenaPrepVerified=' + A.arenaPrepVerified);
 
               // Этап Б: ожидание следующей записи. Единственный фоновый механизм —
               // актуальный AJAX-запрос статуса без навигации и без действий в игре.
-              if (A.phase === 'waiting_registration') {
-                  if (!isLive()) return;
+               if (A.phase === 'waiting_registration') {
+                   try { paintDEN(); } catch (e) { }
+                   if (!isLive()) return;
                   // Если застряли на странице завершённого боя — переходим на страницу персонажа,
                   // чтобы скрипт мог продолжить цикл (ожидание записи → регистрация → следующий бой)
                   if (/\/fight\/\d+/.test(location.pathname || '')) {
@@ -33402,6 +34932,12 @@ function evaluateChameleonCombination(items, oppHp, ourHp, ratio, policyCfg) {
                   }
                   const detected = await arenaBackgroundTick();
                   if (detected) return;
+                  // Фоновый аудит DEN между боями (не чаще раза в 30 сек)
+                  if (!A._denLastAudit || Date.now() - A._denLastAudit > 30000) {
+                      A._denLastAudit = Date.now();
+                      try { DEN.backgroundAudit(); } catch (e) { aLog('[DEN] Ошибка фонового аудита: ' + e); }
+                  }
+                  try { paintDEN(); } catch (e) { }
                   if (!A._lastFreeLog || Date.now() - A._lastFreeLog > 30000) {
                       aLog('Ожидание записи: управление у пользователя, навигация не выполняется');
                       A._lastFreeLog = Date.now();
@@ -33915,6 +35451,220 @@ function evaluateChameleonCombination(items, oppHp, ourHp, ratio, policyCfg) {
             font-size: 11px;
             line-height: 1.3;
           }
+
+          /* ========== DEN — Мозг ИИ (стиль панели Арены) ========== */
+          #mw-arena-den {
+            margin-top: 8px;
+            padding: 8px 10px;
+            border-radius: 12px;
+            background: var(--arena-bg-secondary);
+            border: 1px solid var(--arena-border-light);
+            box-shadow: var(--arena-shadow);
+            font-size: 13px;
+            color: var(--arena-text-primary);
+            transition: max-height 0.3s ease, opacity 0.3s ease;
+            max-height: none;
+            overflow: visible;
+          }
+          #mw-arena-den.collapsed .den-sub,
+          #mw-arena-den.collapsed .den-phase,
+          #mw-arena-den.collapsed .den-confidence,
+          #mw-arena-den.collapsed .den-opponents,
+          #mw-arena-den.collapsed .den-opponents-toggle,
+          #mw-arena-den.collapsed .den-development,
+          #mw-arena-den.collapsed .den-formula,
+          #mw-arena-den.collapsed .den-recommendation,
+          #mw-arena-den.collapsed .den-decision,
+          #mw-arena-den.collapsed .den-controls {
+            display: none;
+          }
+          #mw-arena-den.collapsed .den-header {
+            padding-bottom: 4px;
+            border-bottom: 1px solid var(--arena-border-light);
+            margin-bottom: 0;
+          }
+          #mw-arena-den .den-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+            cursor: pointer;
+          }
+          #mw-arena-den .den-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 10px;
+            background: var(--arena-surface);
+            border: 1px solid var(--arena-border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            transition: all 0.2s;
+          }
+          #mw-arena-den .den-icon.active {
+            border-color: var(--arena-active);
+            box-shadow: 0 0 14px rgba(34,197,94,0.5);
+            animation: den-pulse 2s ease-in-out infinite;
+          }
+          #mw-arena-den .den-title {
+            font-weight: 700;
+            font-size: 12px;
+            color: var(--arena-text-primary);
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            flex: 1;
+          }
+          #mw-arena-den .den-collapse {
+            font-size: 12px;
+            color: var(--arena-text-muted);
+            cursor: pointer;
+          }
+          #mw-arena-den .den-sub {
+            font-size: 13px;
+            color: var(--arena-text-secondary);
+            margin-bottom: 6px;
+          }
+          #mw-arena-den .den-phase {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 10px;
+            background: var(--arena-surface);
+            border: 1px solid var(--arena-border);
+            color: var(--arena-text-secondary);
+            font-size: 13px;
+            margin-bottom: 6px;
+          }
+          #mw-arena-den .den-phase.active {
+            border-color: var(--arena-active);
+            color: var(--arena-text-primary);
+            box-shadow: 0 0 8px var(--arena-active-glow);
+          }
+          #mw-arena-den .den-confidence {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 6px;
+            font-size: 12px;
+          }
+          #mw-arena-den .den-confidence-bar {
+            flex: 1;
+            height: 6px;
+            background: var(--arena-bg-secondary);
+            border-radius: 3px;
+            overflow: hidden;
+          }
+          #mw-arena-den .den-confidence-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--arena-accent), var(--arena-active));
+            border-radius: 3px;
+            transition: width 0.3s;
+          }
+          #mw-arena-den .den-opponents {
+            margin-top: 6px;
+            max-height: 120px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+          }
+          #mw-arena-den .den-opponents.collapsed {
+            max-height: 40px;
+            overflow: hidden;
+          }
+          #mw-arena-den .den-opponents-toggle {
+            font-size: 12px;
+            color: var(--arena-text-secondary);
+            cursor: pointer;
+            text-align: center;
+            padding: 2px 0;
+            margin-top: 2px;
+          }
+          #mw-arena-den .den-opponent {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 4px 6px;
+            border-radius: 6px;
+            background: var(--arena-surface);
+            border: 1px solid var(--arena-border-light);
+            margin-bottom: 4px;
+            font-size: 12px;
+          }
+          #mw-arena-den .den-opponent-name {
+            font-weight: 600;
+            color: var(--arena-text-primary);
+            max-width: 100px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+          }
+          #mw-arena-den .den-opponent-stats {
+            display: flex;
+            gap: 8px;
+            color: var(--arena-text-secondary);
+          }
+          #mw-arena-den .den-formula {
+            margin-top: 6px;
+            padding: 4px 6px;
+            border-radius: 6px;
+            background: var(--arena-surface);
+            border: 1px solid var(--arena-border);
+            font-size: 12px;
+          }
+          #mw-arena-den .den-decision {
+            margin-top: 6px;
+            padding: 4px 6px;
+            border-radius: 6px;
+            background: var(--arena-surface);
+            border: 1px solid var(--arena-border);
+            font-size: 12px;
+          }
+          #mw-arena-den .den-decision-label {
+            font-size: 12px;
+            color: var(--arena-text-secondary);
+            text-transform: uppercase;
+            margin-bottom: 2px;
+          }
+          #mw-arena-den .den-decision-text {
+            color: var(--arena-text-primary);
+            font-weight: 600;
+          }
+          #mw-arena-den .den-recommendation {
+            margin-top: 6px;
+            padding: 4px 6px;
+            border-radius: 6px;
+            background: var(--arena-surface);
+            border: 1px dashed var(--arena-border);
+            font-size: 12px;
+          }
+          #mw-arena-den .den-controls {
+            margin-top: 6px;
+            display: flex;
+            gap: 4px;
+          }
+          #mw-arena-den .den-btn {
+            flex: 1;
+            padding: 3px 6px;
+            border-radius: 6px;
+            border: 1px solid var(--arena-border);
+            background: var(--arena-surface);
+            color: var(--arena-text-primary);
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.15s;
+          }
+          #mw-arena-den .den-btn:hover {
+            border-color: var(--arena-accent);
+            background: var(--arena-surface-hover);
+          }
+          #mw-arena-den .den-btn.is-on {
+            border-color: var(--arena-active);
+            background: rgba(34,197,94,0.2);
+            color: var(--arena-active);
+          }
+          @keyframes den-pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.12); opacity: 0.85; }
+          }
         </style>
         <div style="display:flex;gap:8px;margin-bottom:8px;">
           <button id="arena-start" class="mw-btn" style="flex:1;">▶ Старт</button>
@@ -33980,10 +35730,61 @@ function evaluateChameleonCombination(items, oppHp, ourHp, ratio, policyCfg) {
             <button class="arena-carousel-btn" id="arena-carousel-right">›</button>
           </div>
         <div id="mw-arena-menu" style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
-          <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:#f3ece2;"><span class="label-text" style="font-size:10px;color:#bda98f;margin-right:4px;">Боев/день:</span><select id="arena-cfg-battlesday" style="width:70px;padding:4px 8px;font-size:13px;border-radius:12px;border:1px solid rgba(209,148,92,0.4);background:rgba(255,252,245,0.82);color:#1a1410;height:28px;text-align:center;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);box-shadow:inset 0 1px 2px rgba(90,60,30,0.04),0 1px 0 rgba(255,255,255,0.4);"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option><option value="24">24</option><option value="25">25</option><option value="26">26</option><option value="27">27</option><option value="28">28</option><option value="29">29</option><option value="30">30</option></select></div>
+          <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:#f3ece2;"><span class="section-label" style="margin-right:4px;color:#000;">Боев/день:</span><select id="arena-cfg-battlesday" style="width:70px;padding:4px 8px;font-size:13px;border-radius:12px;border:1px solid rgba(209,148,92,0.4);background:rgba(255,252,245,0.82);color:#1a1410;height:28px;text-align:center;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);box-shadow:inset 0 1px 2px rgba(90,60,30,0.04),0 1px 0 rgba(255,255,255,0.4);"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option><option value="24">24</option><option value="25">25</option><option value="26">26</option><option value="27">27</option><option value="28">28</option><option value="29">29</option><option value="30">30</option></select></div>
           <button id="arena-cfg-autobuffs" type="button" class="mw-arena-bringer" title="Приёмы режима"><img src="/@/images/obj/arena/items/17.png" alt="Приёмы"><span>Приёмы</span></button>
           <button id="arena-cfg-autoreward" type="button" class="mw-arena-bringer" title="Личная награда"><img src="/@/images/obj/arena/items/2.png" alt="Награда"><span>Награда</span></button>
           <button id="arena-cfg-soapexchange" type="button" class="mw-arena-bringer" title="Автообмен мыла на коробки усилений"><img src="/@/images/obj/arena/soap.png" alt="Мыло"><span>Мыло→коробка</span></button>
+        </div>
+        <div id="mw-arena-den">
+          <div class="den-header">
+            <div class="den-icon" id="den-icon">🧠</div>
+            <span id="den-action-label" style="font-size:12px;color:var(--arena-text-secondary);flex:1;">Ожидание</span>
+            <div class="den-collapse" id="den-collapse">▼</div>
+          </div>
+          <div class="den-sub">Мозг арены · сбор → аудит → модель → обучение → адаптация → решение</div>
+          <div class="den-phase" id="den-phase">idle</div>
+          <div class="den-confidence">
+            <span>Уверенность: <span id="den-confidence-val">—</span>%</span>
+            <div class="den-confidence-bar"><div class="den-confidence-fill" id="den-confidence-fill" style="width:0%"></div></div>
+          </div>
+          <div class="den-development" id="den-development">
+            <div style="font-size:12px;color:var(--arena-text-secondary);margin-bottom:2px;">Стадия развития:</div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span id="den-dev-stage" style="font-size:12px;font-weight:600;">0/5</span>
+              <div style="flex:1;height:6px;background:var(--arena-bg-secondary);border-radius:3px;overflow:hidden;">
+                <div id="den-dev-fill" style="height:100%;background:linear-gradient(90deg,var(--arena-accent),var(--arena-active));border-radius:3px;transition:width 0.3s;"></div>
+              </div>
+              <span id="den-dev-progress" style="font-size:11px;color:var(--arena-text-secondary);">0%</span>
+            </div>
+          </div>
+          <div class="den-opponents" id="den-opponents">
+            <div style="font-size:12px;color:var(--arena-text-secondary);margin-bottom:4px;">Противники в памяти:</div>
+          </div>
+          <div class="den-opponents-toggle" id="den-opponents-toggle">Показать всех ▼</div>
+          <div class="den-formula" id="den-formula">
+            <div style="font-size:12px;color:var(--arena-text-secondary);margin-bottom:4px;">Формула DEN (общая):</div>
+            <div style="font-size:11px;display:flex;gap:8px;justify-content:space-between;">
+              <span id="den-formula-fights">Боёв: —</span>
+              <span id="den-formula-winrate">Винрейт: —</span>
+            </div>
+            <div style="font-size:11px;">
+              <span id="den-formula-weights">hit×— · block×— · protect×—</span>
+            </div>
+          </div>
+          <div class="den-decision" id="den-decision">
+            <div class="den-decision-label">Последнее решение мозга</div>
+            <div class="den-decision-text" id="den-decision-text">—</div>
+            <div style="font-size:12px;color:var(--arena-text-secondary);margin-top:2px;" id="den-decision-reason">—</div>
+          </div>
+          <div class="den-recommendation" id="den-recommendation">
+            <div style="font-size:12px;color:var(--arena-text-secondary);margin-bottom:2px;">Рекомендация мозга (каждый ход):</div>
+            <div style="font-size:12px;font-weight:600;" id="den-rec-text">—</div>
+            <div style="font-size:12px;color:var(--arena-text-secondary);margin-top:2px;" id="den-rec-compare">—</div>
+          </div>
+          <div class="den-controls">
+            <button id="den-btn-trust" class="den-btn" title="Доверять управлению боем мозгу DEN">Управление: вкл</button>
+            <button id="den-btn-reset" class="den-btn" title="Сбросить память оппонентов">Сброс памяти</button>
+          </div>
         </div>
         <div id="mw-arena-history" style="margin-top:8px;padding:6px 8px;border-radius:10px;background:var(--arena-bg-secondary);font-size:11px;line-height:1.3;color:var(--arena-text-primary);">
           <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;cursor:pointer;" onclick="this.parentNode.querySelector('#mw-arena-history-list').style.display = this.parentNode.querySelector('#mw-arena-history-list').style.display === 'none' ? 'block' : 'none';">
@@ -34240,6 +36041,53 @@ const cfgBind = (id, key, type) => {
           paintMenuButton();
       });
 
+      // ========== DEN — кнопки управления мозгом ==========
+      const denBtnTrust = $('#den-btn-trust');
+      const denBtnReset = $('#den-btn-reset');
+      const denHeader = $('#mw-arena-den .den-header');
+      const denIcon = $('#den-icon');
+      if (denBtnTrust) {
+          denBtnTrust.addEventListener('click', (e) => {
+              e.stopPropagation();
+              DEN.state.trust = !DEN.state.trust;
+              DEN.save();
+              paintDEN();
+              aLog('[DEN] Доверие к управлению: ' + (DEN.state.trust ? 'вкл' : 'выкл'));
+          });
+      }
+      if (denBtnReset) {
+          denBtnReset.addEventListener('click', (e) => {
+              e.stopPropagation();
+              DEN.opponents = {};
+              DEN.state.trust = false;
+              DEN.state.lastConfidence = 0;
+              DEN.lastDecision = null;
+              DEN.save();
+              paintDEN();
+              aLog('[DEN] Память оппонентов сброшена');
+          });
+      }
+      if (denHeader) {
+          denHeader.addEventListener('click', (e) => {
+              if (e.target.id === 'den-icon') return;
+              const denPanel = $('#mw-arena-den');
+              const denCollapse = $('#den-collapse');
+              if (!denPanel || !denCollapse) return;
+              const collapsed = denPanel.classList.toggle('collapsed');
+              localStorage.setItem('MYWAY_ARENA_DEN_COLLAPSED', collapsed ? '1' : '0');
+              denCollapse.textContent = collapsed ? '▲' : '▼';
+          });
+      }
+      if (denIcon) {
+          denIcon.addEventListener('click', (e) => {
+              e.stopPropagation();
+              DEN.state.trust = !DEN.state.trust;
+              DEN.save();
+              paintDEN();
+              aLog('[DEN] Доверие к управлению: ' + (DEN.state.trust ? 'вкл' : 'выкл'));
+          });
+      }
+
       $('#arena-start').onclick = (e) => {
           e.stopPropagation();
           A.run = 'run';
@@ -34339,12 +36187,191 @@ const cfgBind = (id, key, type) => {
           if (toggle) toggle.textContent = '▶';
       }
 
+      // ========== DEN — Отрисовка панели мозга ==========
+       function paintDEN() {
+           const phaseEl = $('#den-phase');
+           const confVal = $('#den-confidence-val');
+           const confFill = $('#den-confidence-fill');
+           const opps = $('#den-opponents');
+           const decText = $('#den-decision-text');
+           const decReason = $('#den-decision-reason');
+           const btnTrust = $('#den-btn-trust');
+           const actionLabel = $('#den-action-label');
+           const devStage = $('#den-dev-stage');
+           const devFill = $('#den-dev-fill');
+           const devProgress = $('#den-dev-progress');
+           if (!phaseEl || !confVal || !confFill || !opps || !decText || !decReason || !btnTrust) return;
+
+           // Фаза
+           const phase = DEN.state.phase || 'idle';
+           phaseEl.textContent = phase.toUpperCase();
+           phaseEl.className = 'den-phase' + (phase !== 'idle' ? ' active' : '');
+
+           // Действие мозга (возле иконки)
+           if (actionLabel) {
+               actionLabel.textContent = DEN.state.actionLabel || 'Ожидание';
+           }
+
+           // Уверенность
+           const conf = Math.round((DEN.state.lastConfidence || 0) * 100);
+           confVal.textContent = conf + '%';
+           confFill.style.width = conf + '%';
+
+           // Стадия развития и прогресс обучения
+           if (devStage) devStage.textContent = (DEN.state.developmentStage || 0) + '/5';
+           if (devFill) devFill.style.width = (DEN.state.learningProgress || 0) + '%';
+           if (devProgress) devProgress.textContent = (DEN.state.learningProgress || 0) + '%';
+
+          // Противники
+          const profs = DEN.opponents || {};
+          const keys = Object.keys(profs);
+          if (keys.length === 0) {
+              opps.innerHTML = '<div style="font-size:8px;color:var(--arena-text-secondary);opacity:.6;">Нет данных</div>';
+          } else {
+              let html = '';
+              keys.slice(0, 8).forEach(name => {
+                  const p = profs[name];
+                  const model = DEN.buildModel(name);
+                  const rel = model ? Math.round(model.reliability * 100) : 0;
+                  const favAtk = model && model.favoriteAttackZone ? (ZONES.find(z => z.id === model.favoriteAttackZone) || {}).name : '—';
+                  const wins = p.wins || 0;
+                  const losses = p.losses || 0;
+                  const fights = p.fights || 0;
+                  html += '<div class="den-opponent">';
+                  html += '<div class="den-opponent-name">' + escapeHtml(name) + '</div>';
+                  html += '<div class="den-opponent-stats">';
+                  html += '<span>Боёв: ' + fights + '</span>';
+                  html += '<span>Побед: ' + wins + '</span>';
+                  html += '<span>Надёж.: ' + rel + '%</span>';
+                  html += '<span>Любимая атака: ' + favAtk + '</span>';
+                  html += '</div>';
+                  html += '</div>';
+              });
+               opps.innerHTML = html;
+           }
+
+           // Управление свёрткой блока оппонентов
+           const oppsToggle = $('#den-opponents-toggle');
+           if (oppsToggle) {
+               const collapsed = localStorage.getItem('MYWAY_ARENA_DEN_OPPS_COLLAPSED') === '1';
+               if (collapsed) {
+                   opps.classList.add('collapsed');
+                   oppsToggle.textContent = 'Показать всех ▼';
+               } else {
+                   opps.classList.remove('collapsed');
+                   oppsToggle.textContent = 'Скрыть ▲';
+               }
+               oppsToggle.onclick = (e) => {
+                   e.stopPropagation();
+                   const isCollapsed = opps.classList.toggle('collapsed');
+                   localStorage.setItem('MYWAY_ARENA_DEN_OPPS_COLLAPSED', isCollapsed ? '1' : '0');
+                   oppsToggle.textContent = isCollapsed ? 'Показать всех ▼' : 'Скрыть ▲';
+               };
+           }
+
+          // Формула DEN (общая модель)
+          const fs = DEN.state.formulaStats || {};
+          const fw = DEN.state.formulaWeights || {};
+          const formulaFights = $('#den-formula-fights');
+          const formulaWinrate = $('#den-formula-winrate');
+          const formulaWeights = $('#den-formula-weights');
+          if (formulaFights) formulaFights.textContent = 'Боёв: ' + (fs.totalFights || 0);
+          if (formulaWinrate) formulaWinrate.textContent = 'Винрейт: ' + ((fs.winRate || 0) * 100).toFixed(0) + '%';
+          if (formulaWeights) {
+              formulaWeights.textContent = 'hit×' + (fw.hitWeight || 2) + ' · block×' + (fw.blockPenalty || 2) + ' · protect×' + (fw.protectPenalty || 1);
+          }
+
+          // Последнее решение
+          const last = DEN.lastDecision || null;
+          if (last) {
+              decText.textContent = (last.atk ? 'Атака: ' + (ZONES.find(z => z.id === last.atk) || {}).name : '—') +
+                  ' | Защита: ' + (last.def || []).map(d => (ZONES.find(z => z.id === d) || {}).name).join(' + ');
+              decReason.textContent = (last.reasoning && last.reasoning.length ? last.reasoning.join('; ') : '—') +
+                  ' (уверенность ' + Math.round((last.confidence || 0) * 100) + '%)';
+          } else {
+              decText.textContent = '—';
+              decReason.textContent = '—';
+          }
+
+          // Кнопка доверия
+          const trusted = DEN.state.trust !== false;
+          btnTrust.classList.toggle('is-on', trusted);
+          btnTrust.textContent = trusted ? 'Управление: вкл' : 'Управление: выкл';
+
+          // Рекомендация DEN (каждый ход)
+          const recText = $('#den-rec-text');
+          const recCompare = $('#den-rec-compare');
+              if (recText && recCompare) {
+                  const rec = DEN.state.lastRecommendation || null;
+                  if (rec && rec.atk) {
+                      const zn = (id) => (ZONES.find(z => z.id === id) || {}).name || id;
+                      let ciText = '';
+                      if (rec.ci && rec.ci.n > 0) {
+                          ciText = ' ДИ[' + Math.round(rec.ci.lo * 100) + '–' + Math.round(rec.ci.hi * 100) + '%]';
+                      }
+                      let coldText = rec.coldStart ? ' [холодный старт]' : '';
+                      recText.textContent = 'Ход ' + (rec.turn || '—') + ': Атака ' + zn(rec.atk) + ', Защита ' + (rec.def || []).map(zn).join(' + ') + ciText + coldText;
+                      // Сравнение с фактическим выбором
+                      const comps = DEN.state.currentFightComparisons || [];
+                      const lastComp = comps.length ? comps[comps.length - 1] : null;
+                      if (lastComp) {
+                          const matchStr = lastComp.matchAtk ? '✓ совпадает' : '≠ отличается';
+                          const actualZn = (id) => (ZONES.find(z => z.id === id) || {}).name || id;
+                          recCompare.textContent = 'Факт: атака ' + actualZn(lastComp.actualAtk) + ', защита ' + (lastComp.actualDef || []).map(actualZn).join(' + ') + ' → ' + matchStr;
+                      } else {
+                          recCompare.textContent = 'Ожидание данных...';
+                      }
+                  } else {
+                      recText.textContent = '—';
+                      recCompare.textContent = '—';
+                  }
+              }
+
+          // Иконка мозга — пульсация когда активен
+          const denIcon = $('#den-icon');
+          if (denIcon) {
+              denIcon.classList.toggle('active', trusted);
+          }
+
+          // Состояние свёртки
+          const denPanel = $('#mw-arena-den');
+          const denCollapse = $('#den-collapse');
+          if (denPanel && denCollapse) {
+              const collapsed = localStorage.getItem('MYWAY_ARENA_DEN_COLLAPSED') === '1';
+              if (collapsed) {
+                  denPanel.classList.add('collapsed');
+                  denCollapse.textContent = '▲';
+              } else {
+                  denPanel.classList.remove('collapsed');
+                  denCollapse.textContent = '▼';
+              }
+          }
+      }
+
+      function escapeHtml(text) {
+          const div = document.createElement('div');
+          div.textContent = text;
+          return div.innerHTML;
+      }
+
       paintHistory();
       arenaPaintHistory = paintHistory;
-      paintButtons();
-      paintModes();
-      paintStatus();
-      restoreStepPending();
+      if (!window.PANEL_SHOW_HOOKS) window.PANEL_SHOW_HOOKS = Object.create(null);
+      window.PANEL_SHOW_HOOKS.arena = () => {
+          forceArenaStatisticsUpdate();
+          const board = readArenaBoard();
+          updateArenaDisplay(board, A.server);
+          if (typeof arenaPaintHistory === 'function') arenaPaintHistory();
+          requestAnimationFrame(() => {
+              if (ui.panel._centerActiveCarousel) ui.panel._centerActiveCarousel();
+          });
+      };
+       paintButtons();
+       paintModes();
+       paintStatus();
+       DEN.init();
+       paintDEN();
+       restoreStepPending();
       bindArenaNetworkRecovery();
 
       ModuleSessionRegistry.register('arena', {
@@ -34374,8 +36401,8 @@ const cfgBind = (id, key, type) => {
       document.addEventListener('visibilitychange', () => {
           if (!document.hidden && isLive()) arenaTick();
       });
-      arenaTick();
-      aLog(A.run === 'run' ? 'Старт включён' : STRATS[cfg.strategy].title);
+       arenaTick();
+       aLog(A.run === 'run' ? 'Старт включён' : STRATS[cfg.strategy].title);
   };
   const Core = {
       ui: null,
