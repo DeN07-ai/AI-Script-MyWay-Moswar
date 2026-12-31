@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MoswarBot by MY WAY DEN
 // @namespace    MY WAY
-// @version      5.2
+// @version      5.3
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -67,7 +67,9 @@
    *******************************************************/
 
     const SecurityContext = (function() {
-        const ROOT_NICKS = ['DEN', 'Casper'];
+        // ROOT определяется ТОЛЬКО постоянным Player ID владельца.
+        // Ник, пол, аватар и другие отображаемые характеристики персонажа не участвуют в авторизации.
+        const ROOT_PLAYER_ID = '7178277';
 
        // Telegram игрока: хранилище Tampermonkey, не код и не git
       let _cfg = { tgToken: '', tgChatId: '' };
@@ -96,7 +98,13 @@
       const _homeClan = localStorage.getItem('moswar_bot_home_clan_id');
 
        const ctx = {
-           isRoot: (name) => ROOT_NICKS.includes(name),
+           // Строгая проверка по Player ID: неизвестный, отсутствующий или некорректный ID не получает ROOT
+           isRoot: (playerId) => {
+               if (playerId === null || playerId === undefined) return false;
+               const id = String(playerId).trim();
+               if (!/^\d+$/.test(id)) return false;
+               return id === ROOT_PLAYER_ID;
+           },
            get tgToken() { return _cfg.tgToken; },
           set tgToken(v) { _cfg.tgToken = v; this._save(); },
            get tgChatId() { return _cfg.tgChatId; },
@@ -116,6 +124,56 @@
   })();
 
   const ADMIN = SecurityContext;
+
+  /*******************************************************
+   *  IDENTITY RESOLVER — единый источник Player ID текущей сессии
+   *
+   *  Достоверные источники (по приоритету):
+   *  1. Игровой объект текущей сессии: window.player.id / AngryAjax.player.id
+   *  2. Серверный эндпоинт /player/json/ — возвращает данные ТЕКУЩЕГО
+   *     авторизованного персонажа (используется проектом ранее, см. findCocktailPlayerId)
+   *
+   *  НЕ являются достоверными источниками для авторизации:
+   *  - DOM-ссылки /player/<id>/ — могут вести на профиль другого игрока;
+   *  - cookie player_id — задаётся клиентом и может быть подменён;
+   *  - ID клана — это идентификатор клана, а не игрока.
+   *
+   *  Если ID достоверно определить нельзя — возвращается null и ROOT не предоставляется.
+   *******************************************************/
+  /* === IDENTITY RESOLVER:start === */
+  function normalizePlayerId(value) {
+      if (value === null || value === undefined) return null;
+      const id = String(value).trim();
+      return /^\d+$/.test(id) ? id : null;
+  }
+
+  async function resolveCurrentPlayerId(pageWin) {
+      // 1. Игровые данные текущей сессии
+      try {
+          const direct = normalizePlayerId(pageWin && pageWin.player && pageWin.player.id);
+          if (direct) return direct;
+          const ajax = normalizePlayerId(
+              pageWin && pageWin.AngryAjax && pageWin.AngryAjax.player && pageWin.AngryAjax.player.id
+          );
+          if (ajax) return ajax;
+      } catch (e) {}
+
+      // 2. Подтверждение сервером: /player/json/ отдаёт данные текущего персонажа
+      try {
+          if (typeof fetch === 'function') {
+              const res = await fetch('/player/json/', { credentials: 'include' });
+              if (res && res.ok) {
+                  const data = await res.json();
+                  const id = normalizePlayerId((data && (data.id || (data.player && data.player.id))) || null);
+                  if (id) return id;
+              }
+          }
+      } catch (e) {}
+
+      // Достоверно определить текущий ID не удалось
+      return null;
+  }
+  /* === IDENTITY RESOLVER:end === */
 
   const PANEL_DRAG_SELECTOR = '.mw-glass-panel, #omon-panel, #mw-omniscience-panel, #mw-squid-panel, #fulldope-modal, #assistant-container';
   const PANEL_DRAG_BLOCKED = 'button, input, select, textarea, a, label, [contenteditable="true"], [role="button"], [onclick], .mw-panel-min, .mw-panel-close, .arena-resize, .omni-resize, .squid-panel-close, .squid-panel-btn, .tcshop-drop, .fd-item, .fd-btn-mini, .fd-round-run-btn, .fd-header-btn';
@@ -453,7 +511,7 @@
   };
   Object.freeze(MoswarLib);
 
-  let authState = { isRoot: false, isMember: false, authorized: false, playerName: 'Unknown', clanName: '', blocked: false, blockReason: '' };
+  let authState = { isRoot: false, isMember: false, authorized: false, playerName: 'Unknown', playerId: null, clanName: '', blocked: false, blockReason: '' };
 
   function updateHubHeader() {
       const container = document.getElementById('mw-player-info');
@@ -632,8 +690,14 @@
       authState.clanName = clanInfo.name;
       console.log('[MoswarBot] Clan Info:', clanInfo);
 
-      // 2. Проверка на ROOT (DEN)
-      if (SecurityContext.isRoot(authState.playerName)) {
+      // 2. Идентификация: ROOT определяется только по постоянному Player ID (ник в авторизации не участвует)
+      let resolvedId = null;
+      for (let attempt = 0; attempt < 3 && !resolvedId; attempt++) {
+          resolvedId = await resolveCurrentPlayerId(pageWin);
+          if (!resolvedId) await new Promise(r => setTimeout(r, 1500));
+      }
+      authState.playerId = resolvedId;
+      if (SecurityContext.isRoot(authState.playerId)) {
           authState.isRoot = true;
           authState.authorized = true;
       }
@@ -4585,9 +4649,9 @@ const MODULES = [
        if (saveSettingsBtn) {
            saveSettingsBtn.onclick = (e) => {
                e.stopPropagation();
-               if (!SecurityContext.isRoot(authState.playerName)) {
+               if (!SecurityContext.isRoot(authState.playerId)) {
                    const span = saveSettingsBtn.querySelector('span');
-                   if (span) { const old = span.textContent; span.textContent = 'Только ROOT (DEN)'; setTimeout(() => { span.textContent = old; }, 1200); }
+                   if (span) { const old = span.textContent; span.textContent = 'Только ROOT'; setTimeout(() => { span.textContent = old; }, 1200); }
                    return;
                }
                const token = document.getElementById('mw-set-token').value.trim();
