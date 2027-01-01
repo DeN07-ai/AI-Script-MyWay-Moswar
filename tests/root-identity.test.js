@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SCRIPT_PATH = path.join(__dirname, '..', 'AI MyWay DeN.user.js');
+const SCRIPT_PATH = path.join(__dirname, '..', 'AI MyWay.user.js');
 const SOURCE = fs.readFileSync(SCRIPT_PATH, 'utf8');
 
 function extractSection(source, startMarker, endMarker) {

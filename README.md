@@ -1,16 +1,14 @@
-# AI MyWay DeN
+# AI MyWay
 
 Userscript для [moswar.ru](https://www.moswar.ru): панель модулей — рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения и Арена.
 
-Версия: **5.3**
+Версия: **5.3.1**
 
 ## Установка
 
 1. Поставьте [Tampermonkey](https://www.tampermonkey.net/).
-2. Откройте [AI MyWay DeN.user.js](https://raw.githubusercontent.com/DeN07-ai/AI-Script-MyWay-Moswar/refs/heads/main/AI%20MyWay%20DeN.user.js) и подтвердите установку.
+2. Откройте [AI MyWay.user.js](https://raw.githubusercontent.com/DeN07-ai/AI-Script-MyWay-Moswar/refs/heads/main/AI%20MyWay.user.js) и подтвердите установку.
 3. Зайдите на `*.moswar.ru` и включите нужные модули в панели.
-
-Если скрипт в Tampermonkey всё ещё называется **MoswarBot by MY WAY DEN**, ничего переустанавливать не нужно: обновление идёт само. Меню расширения → «Проверить обновления скриптов».
 
 ## Модули
 
@@ -28,9 +26,94 @@ Userscript для [moswar.ru](https://www.moswar.ru): панель модуле�
 | Фу-Баги | 1.0 | Автооткрытие рюкзаков КОМП, забор награды, нормализация багов. |
 | Субботний ОМОН | 3.1 | ОМОН + каски/орехи + fallback-способность на 61-м ходу. |
 | Око Провидения | 1.4 | Панель абилок при их скрытии в групповом бою. |
-| Арена | 2.13 | Запись в окно, приёмы режима, ход по таймеру, история боя. |
+| Арена | 2.14 | Запись в окно, приёмы режима, ход по таймеру, история боя. |
 
 Версии в таблице совпадают с полем `version` в списке модулей основного файла.
+
+## Arena BattleTelemetry (Stage 5)
+
+Для локального ROOT-сервера используется отдельный Node-сервер:
+
+```bash
+node scripts/arena-telemetry-server.mjs --issue-token
+node scripts/arena-telemetry-server.mjs --port 37123
+```
+
+Сервер слушает только `127.0.0.1`. В конфиге сохраняются только SHA-256 хеши токенов,
+события сохраняются в игнорируемый файл `arena-telemetry-events.jsonl`.
+Токен выдаётся оператором вручную и задаётся в localStorage userscript:
+
+```js
+localStorage.setItem('MYWAY_ARENA_TELEMETRY_CFG_V1',
+  JSON.stringify({ endpoint: 'http://127.0.0.1:37123', token: 'выданный-токен' }));
+```
+
+Очередь хранится в `MYWAY_ARENA_TELEMETRY_QUEUE_V1`. BattleTelemetry не содержит
+`decisionId`, не обновляет веса DEN и не изменяет боевой цикл.
+
+### Stage 6: удалённый безопасный доступ
+
+Сервер продолжает слушать только `127.0.0.1`. Выдача отдельных ролей:
+
+```bash
+node scripts/arena-telemetry-server.mjs --issue-token --role DEMO --label demo-user
+node scripts/arena-telemetry-server.mjs --issue-token --role ROOT --label root
+node scripts/arena-telemetry-server.mjs --list-tokens
+printf '%s' 'token-to-revoke' | node scripts/arena-telemetry-server.mjs --revoke-token
+```
+
+Для удалённого доступа использовать Tailscale Serve или защищённый HTTPS-туннель,
+подключённый только к локальному `127.0.0.1:37123`. Не открывать порт на LAN или
+интернете без туннеля. Userscript получает HTTPS endpoint и отдельный токен своей роли:
+
+```js
+localStorage.setItem('MYWAY_ARENA_TELEMETRY_CFG_V1',
+  JSON.stringify({ endpoint: 'https://root-device.example.ts.net', token: 'role-token' }));
+```
+
+### Stage 7: локальный Learning Engine
+
+На компьютере ROOT можно сформировать теневой кандидат модели без изменения боевых
+решений и весов DEN:
+
+```bash
+node scripts/arena-learning-engine.mjs \
+  --store arena-telemetry-events.jsonl \
+  --output arena-learning-candidate.json \
+  --folds 5
+```
+
+Engine выполняет временное разделение данных, несколько временных folds, оценивает
+uniform/marginal/Markov-кандидатов по Top-1, Top-2, Brier, log-loss и калибровке.
+Отчёт сохраняется отдельно и имеет `activated: false`; BattleTelemetry не смешивается
+с журналом решений DEN и не вызывает `updateWeightsOnline`.
+
+### Stage 8: ручная активация моделей ROOT
+
+Сравнить, активировать и откатить кандидат можно только явными CLI-командами:
+
+```bash
+node scripts/arena-model-manager.mjs --active arena-active-model.json
+node scripts/arena-model-manager.mjs --activate \
+  --candidate arena-learning-candidate.json \
+  --active arena-active-model.json \
+  --previous arena-previous-model.json
+node scripts/arena-model-manager.mjs --rollback \
+  --active arena-active-model.json \
+  --previous arena-previous-model.json
+```
+
+Активация сохраняет snapshot активной модели и предыдущую модель. Кандидат не
+активируется автоматически и отклоняется, если он хуже действующей модели.
+Для ручной загрузки snapshot в userscript использовать локальный localStorage-ключ:
+
+```js
+localStorage.setItem('MYWAY_ARENA_DEN_ACTIVE_MODEL_V1',
+  JSON.stringify(активный_snapshot_из_arena_active_model_json));
+```
+
+В UI DEN модель показывается только для ROOT. Snapshot не передаётся BattleTelemetry
+и не разрешает сетевую активацию.
 
 ---
 
@@ -267,7 +350,7 @@ Userscript для [moswar.ru](https://www.moswar.ru): панель модуле�
 
 ---
 
-## 13. Арена — панель v2.13
+## 13. Арена — панель v2.14
 
 **Назначение:** Автоматизация записи на Арену в Закоулках, подбор приёмов режима «Хамелеон», проведение боя согласно тактике, запись истории боя.
 
@@ -469,11 +552,9 @@ AI-Script/screenshots/
 
 | Файл | Назначение |
 |------|------------|
-| `AI MyWay DeN.user.js` | **Единственный источник кода.** Все изменения логики и разработка ведутся только здесь. Заголовок: имя `AI MyWay DeN`, версия скрипта в `@version`. |
-| `MoswarBot by MY WAY DEN .user.js` | **Генерируемый файл совместимости (мост)** для пользователей со старым именем скрипта. Формируется автоматически скриптом сборки. Имя и `@namespace` свои, код совпадает с основным файлом. Не редактируйте вручную. |
-| `AI MyWay DeN.js` | Историческая копия (хранится вне публичного репозитория). |
+| `AI MyWay.user.js` | **Единственный источник кода.** Все изменения логики, сборка релиза и установка ведутся только через этот файл. |
 | `whitelist.txt` | Гостевые ID вне кланов MyWay. |
-| `scripts/build-release.mjs` | Сборка моста и подготовка релиза. |
+| `scripts/release-check.mjs` | Проверка и повышение версии единственного userscript source. |
 | `SECURITY.md` | Политика безопасности. |
 | `HANDOFF.md` | Подробное описание итераций модуля рейдов. |
 
@@ -481,43 +562,19 @@ AI-Script/screenshots/
 
 ## Процесс подготовки релизов
 
-### 1. Источник кода и файл совместимости
+### 1. Единственный source-файл
 
-- **Основной файл:** `AI MyWay DeN.user.js` — единственный источник актуального игрового кода.
-- **Файл моста:** `MoswarBot by MY WAY DEN .user.js` — генерируется автоматически сборщиком. Заголовок содержит имя совместимости (`MoswarBot by MY WAY DEN`) и `@namespace MY WAY`, а тело скрипта строго идентично основному файлу.
-- **Историческая копия:** `AI MyWay DeN.js` хранится вне публичного репозитория и не участвует в сборке.
+- `AI MyWay.user.js` — единственный source и единственный userscript-релиз.
+- Legacy- и compatibility-файлы не создаются и не поддерживаются.
 
-### 2. Команды сборщика (`scripts/build-release.mjs`)
+### 2. Проверка и повышение версии
 
-Все команды выполняются из терминала:
-
-#### А. Обычная сборка моста (без изменения версии)
 ```bash
-node scripts/build-release.mjs
+node scripts/release-check.mjs
+node scripts/release-check.mjs --bump
 ```
-Синхронизирует мост с основным файлом, сохраняя текущую версию.
 
-#### Б. Проверка согласованности (без изменения файлов)
-```bash
-node scripts/build-release.mjs --check
-```
-Проверяет целостность заголовков, отсутствие дублирования метаданных, совпадение версий и 100% идентичность кодовой части файлов.
-
-#### В. Предпросмотр действий
-```bash
-node scripts/build-release.mjs --preview
-```
-Показывает статус файлов без изменения. Для предпросмотра повышения версии: `--preview --release`.
-
-#### Г. Подготовка нового релиза (повышение версии)
-```bash
-node scripts/build-release.mjs --release
-```
-Автоматически рассчитывает следующий номер версии, запрашивает подтверждение `[y/N]`, создаёт резервные копии, обновляет версию в обоих файлах и в `README.md`.
-
-### 3. Резервные копии и безопасность
-
-Перед любым изменением создаются резервные копии в папке `~/Мосвар/локальные рабочие файлы/Резервные копии/` с меткой времени. Имена никогда не перезаписывают существующие резервные копии.
+Проверка не изменяет файлы. Повышение меняет только `@version` единственного source-файла.
 
 ### 4. Контроль Git и публикация
 
@@ -525,7 +582,7 @@ node scripts/build-release.mjs --release
 
 Перед публикацией пользователю необходимо:
 1. Проверить `git status` и `git diff`.
-2. Запустить финальную проверку: `node scripts/build-release.mjs --check`.
+2. Запустить финальную проверку: `node scripts/release-check.mjs`.
 3. Вручную закоммитить и опубликовать изменения (только после отдельного подтверждения).
 4. Проверить доступность опубликованных URL в браузере.
 

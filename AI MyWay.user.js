@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         AI MyWay DeN
+// @name         AI MyWay
 // @namespace    MyWay.Moswar
-// @version      5.3
+// @version      5.3.1
 // @author       MyWay DeN
 // @description  Модульный скрипт для moswar.ru: рейды, крысы, нефть, подземка, флаг, спутники, ИИ, Фулл Доп, закупка ТЦ, Фу-Баги, ОМОН, Око Провидения, Арена
 // @match        https://*.moswar.ru/*
@@ -21,8 +21,8 @@
 // @connect      raw.githubusercontent.com
 // @connect      github.com
 // @connect      moskwar.ru
-// @updateURL    https://raw.githubusercontent.com/DeN07-ai/AI-Script-MyWay-Moswar/refs/heads/main/AI%20MyWay%20DeN.user.js
-// @downloadURL  https://raw.githubusercontent.com/DeN07-ai/AI-Script-MyWay-Moswar/refs/heads/main/AI%20MyWay%20DeN.user.js
+// @updateURL    https://raw.githubusercontent.com/DeN07-ai/AI-Script-MyWay-Moswar/refs/heads/main/AI%20MyWay.user.js
+// @downloadURL  https://raw.githubusercontent.com/DeN07-ai/AI-Script-MyWay-Moswar/refs/heads/main/AI%20MyWay.user.js
 // ==/UserScript==
 // @ts-nocheck
 /* global unsafeWindow, GM_info, GM_xmlhttpRequest, GM_addStyle, GM_getValue, GM_setValue, GM_deleteValue */
@@ -664,7 +664,7 @@
                   await new Promise(r => setTimeout(r, 200));
               }
           } catch (e) {
-              console.error('[MoswarBot] Ошибка при получении информации о клане:', e);
+              console.error('[AI MyWay] Ошибка при получении информации о клане:', e);
           }
           return null;
       };
@@ -684,11 +684,11 @@
               }));
           }
       } else if (cachedData && cachedData.clanId) {
-           console.log('[MoswarBot] Using cached clan info');
+           console.log('[AI MyWay] Using cached clan info');
       }
 
       authState.clanName = clanInfo.name;
-      console.log('[MoswarBot] Clan Info:', clanInfo);
+      console.log('[AI MyWay] Clan Info:', clanInfo);
 
       // 2. Идентификация: ROOT определяется только по постоянному Player ID (ник в авторизации не участвует)
       let resolvedId = null;
@@ -706,7 +706,7 @@
       if (authState.isRoot && clanInfo.id && !localStorage.getItem('moswar_bot_home_clan_id')) {
           localStorage.setItem('moswar_bot_home_clan_id', clanInfo.id);
           // ADMIN.clan обновляется динамически через геттер
-          console.log(`[MoswarBot] ID "домашнего" клана установлен: ${clanInfo.id}`);
+          console.log(`[AI MyWay] ID "домашнего" клана установлен: ${clanInfo.id}`);
       }
 
        // 4. Авторизация открыта для всех игроков Moswar
@@ -1093,7 +1093,7 @@ const MODULES = [
       { id: 'fubugs', name: 'Фу-Баги', icon: '<img src="/@/images/obj/bugquest/bag1_4.png" style="width:20px;height:20px;vertical-align:middle;">', desc: 'Автоматически открывает рюкзаки КОМП, забирает награду, нормализует баги', version: '1.0' },
       { id: 'omon', name: 'Субботний ОМОН', icon: '<img src="/@/images/pers/man119.png" style="background: transparent url(/@/images/pers/man119_eyes.gif) no-repeat center bottom; background-size: contain; width: 28px; height: 28px; object-fit: contain;">', desc: 'ОМОН + каски/орехи + fallback-способность на 61-м ходу, стеклянная панель, лог действий', version: '3.1' },
       { id: 'omniscience', name: 'Око Провидения', icon: ICON_SVG.omniscience, desc: 'Панель абилок при их скрытии в групповом бою', version: '1.4' },
-      { id: 'arena', name: 'Арена', icon: '<span class="arena-ico"><img src="/@/images/loc/buba/bubas/103_large.png" alt=""></span>', desc: 'Старт, пауза, стоп. Запись в окно, приёмы режима, ход по таймеру.', version: '2.13' }
+      { id: 'arena', name: 'Арена', icon: '<span class="arena-ico"><img src="/@/images/loc/buba/bubas/103_large.png" alt=""></span>', desc: 'Старт, пауза, стоп. Запись в окно, приёмы режима, ход по таймеру.', version: '2.14' }
     ];
 
 
@@ -4506,7 +4506,7 @@ const MODULES = [
       try { order = JSON.parse(localStorage.getItem(LS_ORDER) || '[]'); } catch(e){}
 
       if (!MODULES || !Array.isArray(MODULES)) {
-          console.error('[MoswarBot] MODULES definition missing!');
+          console.error('[AI MyWay] MODULES definition missing!');
           return;
       }
 
@@ -4906,20 +4906,20 @@ const MODULES = [
   async function launchEnabledModules() {
       // Если пользователь заблокирован - не запускаем модули
       if (authState.blocked || !authState.authorized) {
-          console.warn('[MoswarBot] Модули не запущены: пользователь не авторизован');
+          console.warn('[AI MyWay] Модули не запущены: пользователь не авторизован');
           return;
       }
 
       const state = loadState();
       const activeIds = MODULES.map(m => m.id).filter(id => state[id]);
       if (!activeIds.length) return;
-      console.log('[MoswarBot] Активные модули:', activeIds);
+      console.log('[AI MyWay] Активные модули:', activeIds);
       activeIds.forEach(id => {
           try {
               if (BotModules[id]) {
                   BotModules[id]();
               }
-          } catch (e) { console.error('[MoswarBot] Ошибка модуля ' + id + ':', e); }
+          } catch (e) { console.error('[AI MyWay] Ошибка модуля ' + id + ':', e); }
       });
   }
 
@@ -11485,11 +11485,13 @@ const MODULES = [
     }
     const ev = evidence && typeof evidence === 'object' ? evidence : { valid: false, reason: 'missing-evidence' };
     const ageMs = Number.isFinite(ev.ageMs) ? ev.ageMs : (RT.holidayUntieLastAt ? now() - RT.holidayUntieLastAt : Infinity);
+    // Явный алерт игры + факт развязки — достаточное доказательство награды.
+    // Счётчик попыток нужен для логики повторов, но не для подтверждения:
+    // late-start recovery может восстановить флаг без счётчика.
     const valid = ev.valid === true &&
       RT.holidayUntieAttempted === true &&
       RT.holidaySackDetected === true &&
-      ageMs >= 0 && ageMs <= 20000 &&
-      RT.holidayUntieAttempts >= 1;
+      ageMs >= 0 && ageMs <= 20000;
     if (valid !== true) {
       RT.holidayRewardUnconfirmed = true;
       RT.holidayRewardFailureReason = ev.reason || 'invalid-evidence';
@@ -11753,7 +11755,7 @@ const MODULES = [
     // Бой активен только на странице боя или с видимой кнопкой хода.
     // Текст "в boj" на кнопке объекта босса в комнате 15 — это кнопка запуска боя,
     // а не признак того, что бой уже идёт.
-    const onFightPage = P.fight();
+    const onFightPage = (typeof P.fight === 'function' && P.fight() === true);
     const fightBtn = q('button[onclick*="groupFightMakeStep"], input[name*="attack"]');
     const fightActive = onFightPage || (fightBtn && isVisible(fightBtn));
     const bodyTxt = lower(document.body?.textContent || '');
@@ -11809,7 +11811,7 @@ const MODULES = [
       // Бой действительно активен только на странице боя (/fight/, /alley/fight/)
       // или с видимой кнопкой хода в бою. Текст "в бой" на кнопке объекта босса
       // в комнате 15 — это кнопка ЗАПУСКА боя, а не признак того, что бой уже идёт.
-      const onFightPage = P.fight();
+      const onFightPage = (typeof P.fight === 'function' && P.fight() === true);
       const fightBtn = q('button[onclick*="groupFightMakeStep"], input[name*="attack"]');
       const fightActive = onFightPage || (fightBtn && isVisible(fightBtn));
       const bodyTxt = lower(document.body?.textContent || '');
@@ -11959,7 +11961,7 @@ const MODULES = [
         // bossClickAttempted — скрипт нажал на изображение Волка (не доказательство боя),
         // bossBattleConfirmed — игра действительно перешла в бой (страница боя / кнопка хода),
         // wolfDefeated — игра подтвердила победу над Волком.
-        const onFightPage = P.fight();
+        const onFightPage = (typeof P.fight === 'function' && P.fight() === true);
         const fightBtn = q('button[onclick*="groupFightMakeStep"], input[name*="attack"]');
         const fightActive = onFightPage || (fightBtn && isVisible(fightBtn));
 
@@ -14967,7 +14969,7 @@ function wolfVictoryInDOM() {
     const c = String((img && (img.dataset?.code || img.getAttribute?.('data-code'))) || '').toLowerCase();
     return c.startsWith('boss');
   });
-  const onFightPage = P.fight();
+  const onFightPage = (typeof P.fight === 'function' && P.fight() === true);
   const fightBtn = q('button[onclick*="groupFightMakeStep"], input[name*="attack"]');
   const fightActive = onFightPage || (fightBtn && isVisible(fightBtn));
   if (fightActive) return { defeated: false, active: true };
@@ -15870,6 +15872,15 @@ function markWolfDefeated(reason) {
       ' untieAttempted=' + !!RT.holidayUntieAttempted + ' sackUntied=' + !!RT.holidaySackUntied +
       ' rewardConfirmed=' + !!RT.holidayRewardConfirmed + ' state=' + RT.holidayState);
 
+    // Если состояние не сохранено (частичный/старый сейв), но Волк уже побеждён
+    // и мешок доступен — начинаем с этапа мешка, а не с повторной проверки босса.
+    if (holidayMode && roomNum === 15 && !RT.holidayState &&
+      RT.wolfDefeated === true && holidaySackEl() &&
+      !RT.holidayUntieAttempted && !RT.holidaySackUntied) {
+      RT.holidayState = 'SACK_DETECTED';
+      syncHolidayStage(RT);
+    }
+
     // Праздничная Подземка: строгий конечный автомат (Волк → мешок → награда → выход → новый цикл).
     // Выполняется ДО общего object-flow, чтобы не было принудительного закрытия/релоада.
     if (holidayMode && roomNum === 15 && RT.holidayState) {
@@ -15879,7 +15890,7 @@ function markWolfDefeated(reason) {
         ' untieAttempted=' + !!RT.holidayUntieAttempted + ' rewardConfirmed=' + !!RT.holidayRewardConfirmed);
 
       if (stateMachine.action === 'none' || stateMachine.action === 'wait') {
-        if (stateMachine.state === HOLIDAY_STATE.OUTSIDE_DUNGEON || stateMachine.state === HOLIDAY_STATE.NEXT_CYCLE) {
+        if (stateMachine.state === 'OUTSIDE_DUNGEON' || stateMachine.state === 'NEXT_CYCLE') {
           return true;
         }
         RT.status = 'Волк: ' + stateMachine.reason;
@@ -15979,7 +15990,10 @@ function markWolfDefeated(reason) {
         return true;
       }
       console.log('[DG][HOLIDAY][PERSIST] watchdog skipped — sack waiting reward ' + pendAge + 'ms retryUsed=' + RT.holidayRetryUsed + ' wolfDefeated=' + !!RT.wolfDefeated);
-      return false;
+      RT.status = 'Волк: ждём подтверждения награды из мешка (не выходим)';
+      save(LS.rt, RT);
+      renderStatus();
+      return true;
     }
 
     // FIXED17: принудительное закрытие блока если он открыт слишком долго
@@ -21101,7 +21115,7 @@ function markWolfDefeated(reason) {
               onload: (response) => {
                   cocktailLoading = false;
                   if (response.status < 200 || response.status >= 300) {
-                      console.warn('[AI MyWay DeN] Автобармен: HTTP ' + response.status);
+                      console.warn('[AI MyWay] Автобармен: HTTP ' + response.status);
                       return;
                   }
                   const safeId = String(playerId).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -21112,10 +21126,10 @@ function markWolfDefeated(reason) {
                   runtime.dataset.mwCocktailRuntime = '1';
                   runtime.textContent = source;
                   (document.head || document.documentElement).appendChild(runtime);
-                  console.log('[AI MyWay DeN] Оригинальный bootstrap Автобармэна выполнен для ID ' + playerId);
+                  console.log('[AI MyWay] Оригинальный bootstrap Автобармэна выполнен для ID ' + playerId);
               },
-              onerror: () => { cocktailLoading = false; console.warn('[AI MyWay DeN] Не удалось получить bootstrap Автобармэна'); },
-              ontimeout: () => { cocktailLoading = false; console.warn('[AI MyWay DeN] Таймаут bootstrap Автобармэна'); }
+              onerror: () => { cocktailLoading = false; console.warn('[AI MyWay] Не удалось получить bootstrap Автобармэна'); },
+              ontimeout: () => { cocktailLoading = false; console.warn('[AI MyWay] Таймаут bootstrap Автобармэна'); }
           });
       }
       function ensureCocktailRuntime() {
@@ -21154,7 +21168,7 @@ function markWolfDefeated(reason) {
           findCocktailPlayerId(pagePlayer).then((playerId) => {
               if (!playerId) {
                   cocktailPath = '';
-                  console.warn('[AI MyWay DeN] Не найден ID игрока для Автобармэна');
+                  console.warn('[AI MyWay] Не найден ID игрока для Автобармэна');
                   return;
               }
               loadCocktailBootstrap(pagePlayer, playerId);
@@ -21196,7 +21210,7 @@ function markWolfDefeated(reason) {
                   }
                   changed += 1;
               });
-              if (changed) console.log('[AI MyWay DeN] Санкционные фрукты переключены:', changed);
+              if (changed) console.log('[AI MyWay] Санкционные фрукты переключены:', changed);
               return changed;
           };
           button.addEventListener('click', () => {
@@ -21288,17 +21302,17 @@ function markWolfDefeated(reason) {
           const mixOne = async (recipeId, index) => {
               const recipe = findRecipe(recipeId);
               if (!recipe) {
-                  console.log('[AI MyWay DeN] Рецепт ' + (index + 1) + ': не найден в списке, пропускаем');
+                  console.log('[AI MyWay] Рецепт ' + (index + 1) + ': не найден в списке, пропускаем');
                   return false;
               }
               if (!isRecipeReady(recipe)) {
-                  console.log('[AI MyWay DeN] Рецепт ' + (index + 1) + ': ещё на перезарядке (таймер), пропускаем без клика');
+                  console.log('[AI MyWay] Рецепт ' + (index + 1) + ': ещё на перезарядке (таймер), пропускаем без клика');
                   return false;
               }
               const action = recipe.querySelector('.action');
               const beforeAlert = document.querySelector('.alert.alert1[style*="display: block"], .alert.alert1:not([style*="display: none"])');
               if (beforeAlert) {
-                  console.warn('[AI MyWay DeN] Рецепт ' + (index + 1) + ': уже открыто другое окно подтверждения, пропускаем');
+                  console.warn('[AI MyWay] Рецепт ' + (index + 1) + ': уже открыто другое окно подтверждения, пропускаем');
                   return false;
               }
               action.click();
@@ -21307,7 +21321,7 @@ function markWolfDefeated(reason) {
                   return alert && alert.querySelector('.actions button');
               });
               if (!alertReady) {
-                  console.warn('[AI MyWay DeN] Рецепт ' + (index + 1) + ': окно подтверждения не появилось');
+                  console.warn('[AI MyWay] Рецепт ' + (index + 1) + ': окно подтверждения не появилось');
                   return false;
               }
               const alert = document.querySelector('.alert.alert1[style*="display: block"], .alert.alert1:not([style*="display: none"])');
@@ -21319,10 +21333,10 @@ function markWolfDefeated(reason) {
                   return !currentAlert || currentAlert !== alert || !recipe.isConnected || recipe.classList.contains('cooldown') || recipe.querySelector('.action.disabled');
               }, 15000);
               if (!completed) {
-                  console.warn('[AI MyWay DeN] Рецепт ' + (index + 1) + ': не дождались завершения');
+                  console.warn('[AI MyWay] Рецепт ' + (index + 1) + ': не дождались завершения');
                   return false;
               }
-              console.log('[AI MyWay DeN] Рецепт ' + (index + 1) + ': успешно смешан');
+              console.log('[AI MyWay] Рецепт ' + (index + 1) + ': успешно смешан');
               return true;
           };
           toolbar.querySelector('#mw-cocktail-select-all').addEventListener('click', () => {
@@ -22079,7 +22093,7 @@ utils_.init();
 
   function multiOpenReport(title, text) {
       const message = [title, text].filter(Boolean).join(': ');
-      console.info('[AI MyWay DeN][Открытие предметов]', message);
+      console.info('[AI MyWay][Открытие предметов]', message);
   }
 
   window.enhanceAllMultiOpenActions = function() {
@@ -22128,7 +22142,7 @@ utils_.init();
                           opened += 1;
                           const remaining = Math.max(0, amount - opened);
                           multiOpenStatus(`${title}: открыто ${opened} из ${amount}.`);
-                          console.info('[AI MyWay DeN][Открытие предметов] Прогресс', { title, opened, total: amount, remaining });
+                          console.info('[AI MyWay][Открытие предметов] Прогресс', { title, opened, total: amount, remaining });
                           if (!nextItem && index + 1 < amount) {
                               const inventoryResponse = await fetch('/player/json/');
                               const inventoryData = await inventoryResponse.json();
@@ -22140,7 +22154,7 @@ utils_.init();
                               else break;
                           }
                       } catch (error) {
-                          console.error('[AI MyWay DeN][Открытие предметов] Ошибка', { title, index: index + 1, error });
+                          console.error('[AI MyWay][Открытие предметов] Ошибка', { title, index: index + 1, error });
                           multiOpenReport('Открытие предметов', `${title}: ошибка на предмете ${index + 1} из ${amount}`);
                           break;
                       }
@@ -26299,7 +26313,7 @@ if (res.status === 'need_reload') {
                   sessionStorage.setItem('mw_update_checked', '1');
               }
           }
-      } catch(e) { console.error('[MoswarBot] Update check error', e); }
+      } catch(e) { console.error('[AI MyWay] Update check error', e); }
   }
 
   const TG_REMOTE = [
@@ -30093,7 +30107,7 @@ if (res.status === 'need_reload') {
 
 
   /* ==========================================================================
-     МОДУЛЬ «АРЕНА» v2.13 — бой 1на1 по живой разметке 23.11.2026
+     МОДУЛЬ «АРЕНА» v2.14 — бой 1на1 по живой разметке 23.11.2026
      Лобби: .battle2025 на /alley/. Запись: POST /fight/ buffs[].
      Ход: input.blindfight-item-input, затем groupFightMakeStep().
      Окно решения около 10 секунд («Тик-так»). Итог — слово «Победители».
@@ -30103,7 +30117,7 @@ if (res.status === 'need_reload') {
           ModuleSessionRegistry.restartIntervals('arena');
           return;
       }
-      console.log('[MODULE_arena] v2.13');
+      console.log('[MODULE_arena] v2.14');
 
       const LS_CFG = 'MYWAY_ARENA_CFG_V1';
       const LS_STATS = 'MYWAY_ARENA_STATS_V1';
@@ -30114,6 +30128,11 @@ if (res.status === 'need_reload') {
       const LS_WAITING = 'MYWAY_ARENA_WAITING_V1';
       const LS_BUFFS = 'MYWAY_ARENA_BUFFS_V1';
       const LS_COUNTERS = 'MYWAY_ARENA_COUNTERS_V1';
+      const LS_TELEMETRY_CFG = 'MYWAY_ARENA_TELEMETRY_CFG_V1';
+      const LS_TELEMETRY_QUEUE = 'MYWAY_ARENA_TELEMETRY_QUEUE_V1';
+      const LS_TELEMETRY_ACK = 'MYWAY_ARENA_TELEMETRY_ACK_V1';
+      const LS_TELEMETRY_EVENT_IDS = 'MYWAY_ARENA_TELEMETRY_EVENT_IDS_V1';
+      const LS_ACTIVE_MODEL = 'MYWAY_ARENA_DEN_ACTIVE_MODEL_V1';
       let arenaPaintHistory = null;
 
       const BUFF_NAMES = {
@@ -30293,6 +30312,7 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
       const DEN = {
           version: '1.0.0',
           LS_KEY: 'MYWAY_ARENA_DEN_V1',
+          memoryVersion: 3,
 
           PHASE: {
               IDLE: 'idle',
@@ -30311,6 +30331,15 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
               currentFightId: '',
               fightStartAt: 0,
               decisionsCount: 0,
+              decisions: [],
+              decisionsVersion: 1,
+              decisionSeq: 0,
+              learnedEventIds: [],
+              activeModel: null,
+              offlinePolicyCompare: false,
+              offlinePolicyReport: null,
+              offlinePolicyUpdatedAt: 0,
+              longTermWeightAdjust: false,
               adaptationsCount: 0,
               lastDecisionAt: 0,
               trust: false,
@@ -30319,7 +30348,7 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
               developmentStage: 0,
               learningProgress: 0,
                formulaVersion: 1,
-               memoryVersion: 2,
+               memoryVersion: 3,
               defaultWeights: {
                   hitWeight: 2.0,
                   blockPenalty: 2.0,
@@ -30367,11 +30396,34 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
 
           init() {
               this.load();
+              this.loadActiveModel();
               this.state.initialized = true;
               this.state.phase = this.PHASE.IDLE;
               if (!this.state.actionLabel) this.state.actionLabel = 'Анализирую данные';
               this.updateDevelopmentStage();
               aLog('[DEN] Мозг инициализирован. Противников в памяти: ' + Object.keys(this.opponents).length + '. Стадия: ' + this.state.developmentStage + '/5');
+          },
+
+          loadActiveModel() {
+              try {
+                  const raw = localStorage.getItem(LS_ACTIVE_MODEL);
+                  if (!raw) {
+                      this.state.activeModel = null;
+                      return;
+                  }
+                  const model = JSON.parse(raw);
+                  if (!model || model.schema !== 'arena-active-model/v1' || model.activated !== true) {
+                      this.state.activeModel = null;
+                      return;
+                  }
+                  if (typeof model.modelId !== 'string' || !model.candidateModel || typeof model.candidateModel !== 'object') {
+                      this.state.activeModel = null;
+                      return;
+                  }
+                  this.state.activeModel = model;
+              } catch (_) {
+                  this.state.activeModel = null;
+              }
           },
 
           updateDevelopmentStage() {
@@ -30400,6 +30452,7 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
               try {
                   const payload = {
                       version: this.version,
+                      memoryVersion: this.memoryVersion,
                       state: this.state,
                       opponents: this.opponents,
                       savedAt: Date.now()
@@ -30415,7 +30468,9 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
                   const raw = localStorage.getItem(this.LS_KEY);
                   if (!raw) return;
                   const payload = JSON.parse(raw);
-                  const savedVersion = payload && payload.memoryVersion ? Number(payload.memoryVersion) : 0;
+                  const savedVersion = payload && payload.memoryVersion
+                      ? Number(payload.memoryVersion)
+                      : (payload && payload.state && payload.state.memoryVersion ? Number(payload.state.memoryVersion) : 0);
                   const currentVersion = this.memoryVersion || 1;
 
                   if (payload && payload.opponents && typeof payload.opponents === 'object') {
@@ -30424,6 +30479,8 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
                   if (payload && payload.state) {
                       Object.assign(this.state, payload.state);
                   }
+                  if (!Array.isArray(this.state.decisions)) this.state.decisions = [];
+                  this.normalizeDecisions();
 
                   // Миграция памяти: приводим старые версии к текущей схеме
                   if (savedVersion && savedVersion < currentVersion) {
@@ -30435,6 +30492,7 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
                   }
 
                   this.memoryVersion = currentVersion;
+                  this.state.memoryVersion = currentVersion;
                   this.ensureDefaultWeights();
                   aLog('[DEN] Мозг загружен. Противников: ' + Object.keys(this.opponents).length);
               } catch (e) {
@@ -30486,9 +30544,65 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
                           if (typeof prof.lastTurnResult !== 'string' && prof.lastTurnResult != null) prof.lastTurnResult = null;
                       });
                   }
+                  if (fromVersion < 3 && toVersion >= 3) {
+                      this.state.memoryVersion = 3;
+                      if (!Array.isArray(this.state.decisions)) this.state.decisions = [];
+                      this.state.decisionsVersion = 1;
+                      if (!Number.isInteger(this.state.decisionSeq) || this.state.decisionSeq < 0) this.state.decisionSeq = 0;
+                      if (!Array.isArray(this.state.learnedEventIds)) this.state.learnedEventIds = [];
+                      if (typeof this.state.longTermWeightAdjust !== 'boolean') this.state.longTermWeightAdjust = false;
+                      if (typeof this.state.offlinePolicyCompare !== 'boolean') this.state.offlinePolicyCompare = false;
+                      if (!this.state.offlinePolicyReport) this.state.offlinePolicyReport = null;
+                      if (typeof this.state.offlinePolicyUpdatedAt !== 'number') this.state.offlinePolicyUpdatedAt = 0;
+                  }
               } catch (e) {
                   aLog('[DEN] Ошибка миграции памяти: ' + e);
               }
+          },
+
+          normalizeDecisions() {
+              if (!Array.isArray(this.state.decisions)) this.state.decisions = [];
+              const seenIds = new Set();
+              const seenKeys = new Set();
+              let seq = Number.isInteger(this.state.decisionSeq) && this.state.decisionSeq >= 0 ? this.state.decisionSeq : 0;
+              const validStatuses = { open: true, closed: true, ambiguous: true, abandoned: true };
+              const normalized = [];
+
+              this.state.decisions.forEach((raw, index) => {
+                  if (!raw || typeof raw !== 'object') return;
+                  const fightId = raw.fightId != null ? String(raw.fightId) : '';
+                  const turn = Number(raw.turn);
+                  if (!fightId || !Number.isFinite(turn) || turn < 0) return;
+                  let status = validStatuses[raw.status] ? raw.status : 'open';
+                  let decisionId = typeof raw.decisionId === 'string' && raw.decisionId ? raw.decisionId : '';
+                  if (!decisionId || seenIds.has(decisionId)) decisionId = 'migrated-' + fightId + '-' + String(Math.max(turn, index));
+                  while (seenIds.has(decisionId)) decisionId += '-x';
+                  seenIds.add(decisionId);
+
+                  const key = fightId + ':' + String(turn);
+                  if (seenKeys.has(key)) return;
+                  seenKeys.add(key);
+
+                  const actAtk = Number(raw.actAtk);
+                  const normalizedEntry = Object.assign({}, raw, {
+                      decisionId,
+                      fightId,
+                      turn,
+                      decisionSeq: Number.isInteger(raw.decisionSeq) && raw.decisionSeq > 0 ? raw.decisionSeq : ++seq,
+                      actAtk: Number.isInteger(actAtk) && actAtk >= 1 && actAtk <= 4 ? actAtk : null,
+                      status,
+                      schemaVersion: 2
+                  });
+                  if (!Array.isArray(normalizedEntry.actDef)) normalizedEntry.actDef = [];
+                  normalized.push(normalizedEntry);
+              });
+
+              this.state.decisionSeq = Math.max(seq, normalized.reduce((m, d) => Math.max(m, Number(d.decisionSeq) || 0), 0));
+              this.state.decisions = normalized;
+              this._pruneDecisions(this.state.decisions);
+
+              if (!Array.isArray(this.state.learnedEventIds)) this.state.learnedEventIds = [];
+              this.state.learnedEventIds = this.state.learnedEventIds.filter(id => typeof id === 'string').slice(-5000);
           },
 
           ensureDefaultWeights() {
@@ -30502,7 +30616,10 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
           },
 
           // ========== 1. СБОР ДАННЫХ ==========
-          collect(fightId, me, opp, live, scanned) {
+          // Принимает ТОЛЬКО дельту новых наблюдений за текущий ход (результат
+          // rememberTurn). Повторный вызов с тем же состоянием лога не меняет
+          // статистику: дельта пуста, накопительные счётчики лога не используются.
+          collect(fightId, me, opp, live, turn) {
               if (!this.state.initialized) return;
               if (!opp) return;
 
@@ -30538,6 +30655,7 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
                       consecutiveAttacks: 0,
                       ourAttackHistory: [],
                       currentFightId: null,
+                      buffsRecordedFor: null,
                       zoneMetrics: { 1: { hit: 0, block: 0, miss: 0, rounds: 0 }, 2: { hit: 0, block: 0, miss: 0, rounds: 0 }, 3: { hit: 0, block: 0, miss: 0, rounds: 0 }, 4: { hit: 0, block: 0, miss: 0, rounds: 0 } },
                       buffsUsed: {},
                       roundMetrics: [],
@@ -30557,96 +30675,92 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
                   prof.currentFightId = fightId;
               }
 
-              if (live) {
-                  if (live.opp) {
-                      [1, 2, 3, 4].forEach(z => {
-                          prof.zoneAttacks[z] = (prof.zoneAttacks[z] || 0) + (live.opp[z] || 0);
-                      });
-                  }
-                  if (live.attacks) {
-                      live.attacks.forEach(z => {
-                          prof.ourAttacks[z] = (prof.ourAttacks[z] || 0) + 1;
-                      });
-                  }
-                  if (live.outcomes) {
-                      live.outcomes.forEach(o => {
-                          if (o === 'hit') prof.ourAttackResults.hit++;
-                          else if (o === 'block') prof.ourAttackResults.block++;
-                          else if (o === 'miss') prof.ourAttackResults.miss++;
-                      });
-                  }
-                  if (live.armorHistory) {
-                      [1, 2, 3, 4].forEach(z => {
-                          const hist = live.armorHistory[z] || [];
-                          if (hist.length) {
-                              prof.lastArmor = prof.lastArmor || {};
-                              prof.lastArmor[z] = hist[hist.length - 1];
-                          }
-                      });
-                  }
-
-                  // Метрики буффов: фиксируем какие приёмы активны в этом бое
-                  if (live && Array.isArray(live.buffs)) {
-                      live.buffs.forEach(code => {
-                          const num = Number(String(code).replace('arena_item', ''));
-                          if (!num || isNaN(num)) return;
-                          prof.buffsUsed = prof.buffsUsed || {};
-                          prof.buffsUsed[num] = (prof.buffsUsed[num] || 0) + 1;
-                          const gm = this.state.generalModel || {};
-                          if (!gm.buffUsage) gm.buffUsage = {};
-                          gm.buffUsage[num] = (gm.buffUsage[num] || 0) + 1;
-                      });
-                  }
+              // Баффы боя фиксируются один раз за бой (дедупликация по fightId)
+              if (live && Array.isArray(live.buffs) && live.buffs.length && prof.buffsRecordedFor !== fightId) {
+                  live.buffs.forEach(code => {
+                      const num = Number(String(code).replace('arena_item', ''));
+                      if (!num || isNaN(num)) return;
+                      prof.buffsUsed = prof.buffsUsed || {};
+                      prof.buffsUsed[num] = (prof.buffsUsed[num] || 0) + 1;
+                      const gm = this.state.generalModel || {};
+                      if (!gm.buffUsage) gm.buffUsage = {};
+                      gm.buffUsage[num] = (gm.buffUsage[num] || 0) + 1;
+                  });
+                  prof.buffsRecordedFor = fightId;
               }
 
-              if (scanned) {
-                  if (scanned.oppHits) {
-                      Object.keys(scanned.oppHits).forEach(k => {
-                          const z = Number(k);
-                          prof.zoneAttacks[z] = (prof.zoneAttacks[z] || 0) + (scanned.oppHits[z] || 0);
-                      });
+              // Состояние брони оппонента — присваивание, идемпотентно
+              if (live && live.armorHistory) {
+                  [1, 2, 3, 4].forEach(z => {
+                      const hist = live.armorHistory[z] || [];
+                      if (hist.length) {
+                          prof.lastArmor = prof.lastArmor || {};
+                          prof.lastArmor[z] = hist[hist.length - 1];
+                      }
+                  });
+              }
+
+              // ========== Учёт только новых наблюдений текущего хода ==========
+              if (turn) {
+                  // Атаки оппонента по зонам (дельта)
+                  [1, 2, 3, 4].forEach(z => {
+                      prof.zoneAttacks[z] = (prof.zoneAttacks[z] || 0) + (turn.oppHits[z] || 0);
+                  });
+                  // Блоки оппонента по зонам (дельта)
+                  [1, 2, 3, 4].forEach(z => {
+                      prof.zoneDefends[z] = (prof.zoneDefends[z] || 0) + (turn.blocked[z] || 0);
+                  });
+                  // Последовательности атак оппонента — для извлечения паттернов
+                  if (turn.oppSeq && turn.oppSeq.length) {
+                      prof.lastSequences.push(turn.oppSeq.join(','));
+                      if (prof.lastSequences.length > 10) prof.lastSequences.shift();
                   }
-                  if (scanned.blocked) {
-                      Object.keys(scanned.blocked).forEach(k => {
-                          const z = Number(k);
-                          prof.zoneDefends[z] = (prof.zoneDefends[z] || 0) + (scanned.blocked[z] || 0);
-                      });
-                  }
-                  if (scanned.ourAttackZone) {
-                      const atkZone = scanned.ourAttackZone;
+
+                  // Наши атаки: каждая новая пара (зона, исход) учитывается один раз
+                  (turn.ourMatches || []).forEach(mt => {
+                      if (!mt || !mt.zone) return;
+                      const atkZone = mt.zone;
+                      const key = mt.outcome === 'block' ? 'block' : (mt.outcome === 'miss' ? 'miss' : 'hit');
+
                       prof.ourAttacks[atkZone] = (prof.ourAttacks[atkZone] || 0) + 1;
                       // Отслеживание результата нашей атаки по каждой зоне — критично для ротации
-                      if (scanned.ourAttackOutcome) {
-                          const key = scanned.ourAttackOutcome === 'hit' ? 'hit' : (scanned.ourAttackOutcome === 'block' ? 'block' : 'miss');
-                          prof.ourAttacksByZone[atkZone] = prof.ourAttacksByZone[atkZone] || { hit: 0, block: 0, miss: 0 };
-                          prof.ourAttacksByZone[atkZone][key] = (prof.ourAttacksByZone[atkZone][key] || 0) + 1;
-                          prof.ourAttackResults[key] = (prof.ourAttackResults[key] || 0) + 1;
+                      prof.ourAttacksByZone[atkZone] = prof.ourAttacksByZone[atkZone] || { hit: 0, block: 0, miss: 0 };
+                      prof.ourAttacksByZone[atkZone][key] = (prof.ourAttacksByZone[atkZone][key] || 0) + 1;
+                      prof.ourAttackResults[key] = (prof.ourAttackResults[key] || 0) + 1;
 
-                          // Расширенные метрики по зонам (засчитываем каждый ход)
-                          const zm = prof.zoneMetrics || {};
-                          const zEntry = zm[atkZone] || { hit: 0, block: 0, miss: 0, rounds: 0 };
-                          zEntry[key] = (zEntry[key] || 0) + 1;
-                          zEntry.rounds = (zEntry.rounds || 0) + 1;
-                          zm[atkZone] = zEntry;
-                          prof.zoneMetrics = zm;
+                      // Расширенные метрики по зонам (засчитываем каждый ход)
+                      const zm = prof.zoneMetrics || {};
+                      const zEntry = zm[atkZone] || { hit: 0, block: 0, miss: 0, rounds: 0 };
+                      zEntry[key] = (zEntry[key] || 0) + 1;
+                      zEntry.rounds = (zEntry.rounds || 0) + 1;
+                      zm[atkZone] = zEntry;
+                      prof.zoneMetrics = zm;
 
-                          // Метрики общей формулы по ходам
-                          const fs = this.state.formulaStats || {};
-                          fs.turnsTotal = (fs.turnsTotal || 0) + 1;
-                          if (key === 'hit') fs.turnHits = (fs.turnHits || 0) + 1;
-                          else if (key === 'block') fs.turnBlocks = (fs.turnBlocks || 0) + 1;
-                          else if (key === 'miss') fs.turnMisses = (fs.turnMisses || 0) + 1;
-                          this.state.formulaStats = fs;
+                      // Метрики общей формулы по ходам
+                      const fs = this.state.formulaStats || {};
+                      fs.turnsTotal = (fs.turnsTotal || 0) + 1;
+                      if (key === 'hit') fs.turnHits = (fs.turnHits || 0) + 1;
+                      else if (key === 'block') fs.turnBlocks = (fs.turnBlocks || 0) + 1;
+                      else if (key === 'miss') fs.turnMisses = (fs.turnMisses || 0) + 1;
+                      this.state.formulaStats = fs;
 
-                          // Сохраняем результат последнего хода для завершения метрик раунда в аудите
-                          prof.lastTurnResult = { zone: atkZone, outcome: key, turn: (live && live.turnNumber) || 0 };
+                      // Сохраняем результат последнего хода для завершения метрик раунда в аудите
+                      prof.lastTurnResult = { zone: atkZone, outcome: key, turn: (live && live.turnNumber) || 0 };
 
-                          // Обновляем доверительные оценки по зоне
-                          try { this.updateConfidenceScores(prof, atkZone, key); } catch (e) { }
+                      // Обновляем доверительные оценки по зоне
+                      try { this.updateConfidenceScores(prof, atkZone, key); } catch (e) { }
 
-                          // Онлайн-обновление весов по результату каждого хода
-                          this.updateWeightsOnline(atkZone, key, prof);
+                      // Онлайн-обновление весов только для доказуемо связанного уникального события
+                      if (mt.trainingApproved === true && typeof mt.learningEventId === 'string') {
+                          const learned = this.state.learnedEventIds || [];
+                          if (!learned.includes(mt.learningEventId)) {
+                              this.updateWeightsOnline(atkZone, key, prof);
+                              learned.push(mt.learningEventId);
+                              if (learned.length > 5000) learned.splice(0, learned.length - 5000);
+                              this.state.learnedEventIds = learned;
+                          }
                       }
+
                       // Отслеживание серий атак в одну зону
                       if (prof.lastAttackZone === atkZone) {
                           prof.consecutiveAttacks = (prof.consecutiveAttacks || 0) + 1;
@@ -30656,22 +30770,14 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
                       }
                       prof.ourAttackHistory.push(atkZone);
                       if (prof.ourAttackHistory.length > 20) prof.ourAttackHistory.shift();
-                  }
-
-                  if (scanned.oppHits) {
-                      const zones = Object.keys(scanned.oppHits).map(k => Number(k)).filter(z => !isNaN(z));
-                      if (zones.length) {
-                          prof.lastSequences.push(zones.join(','));
-                          if (prof.lastSequences.length > 10) prof.lastSequences.shift();
-                      }
-                  }
+                  });
               }
 
               this.currentFightLog.push({
                   t: Date.now(),
                   fightId,
                   opp,
-                  scanned: scanned || {}
+                  turn: turn || {}
               });
               if (this.currentFightLog.length > 200) this.currentFightLog.shift();
 
@@ -30706,21 +30812,11 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
                 // Детекция смены стиля оппонента
                 try { this.detectStyleChange(prof); } catch (e) { }
 
-                // Завершаем метрики текущего раунда/боя по зоне
-                if (prof.lastTurnResult) {
-                    const zm = prof.zoneMetrics || {};
-                    const lastZone = prof.lastTurnResult.zone;
-                    if (zm[lastZone]) {
-                        const entry = zm[lastZone];
-                        entry.rounds = (entry.rounds || 0) + 1;
-                        if (prof.lastTurnResult.outcome === 'hit') entry.hit = (entry.hit || 0) + 1;
-                        else if (prof.lastTurnResult.outcome === 'block') entry.block = (entry.block || 0) + 1;
-                        else if (prof.lastTurnResult.outcome === 'miss') entry.miss = (entry.miss || 0) + 1;
-                        zm[lastZone] = entry;
-                        prof.zoneMetrics = zm;
-                    }
-                    prof.lastTurnResult = null;
-                }
+               // Метрики последнего хода уже засчитаны в collect (один раз на ход).
+               // Повторный учёт здесь приводил к двойному увеличению zoneMetrics.
+               if (prof.lastTurnResult) {
+                   prof.lastTurnResult = null;
+               }
 
                 if (live && typeof live.turnNumber === 'number') {
                   prof.fightLengths.push(live.turnNumber);
@@ -30734,6 +30830,16 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
                if (prof.coldStart) prof.reliability = Math.min(prof.reliability, 0.35);
                if ((prof.drift || 0) > 0.35) prof.reliability = Math.max(0.1, prof.reliability * 0.7);
 
+              // Финал боя: открытые записи без подтверждённого результата завершаются
+              // диагностически. Неуспешные/неполученные исходы не становятся обучением.
+              (this.state.decisions || []).forEach(d => {
+                  if (d && d.fightId === String(fightId) && d.status === 'open') {
+                      d.status = 'abandoned';
+                      d.abandonedReason = 'battle-finalized-without-confirmed-result';
+                      d.closedAt = Date.now();
+                  }
+              });
+
               // Статистика формулы после боя
               const fs = this.state.formulaStats;
               fs.totalFights = (fs.totalFights || 0) + 1;
@@ -30743,25 +30849,12 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
 
               this.state.phase = this.PHASE.IDLE;
 
-              // Дообучение весов на основе сравнений рекомендация vs факт за этот бой
-              const comps = this.state.currentFightComparisons || [];
-              if (comps.length > 0) {
-                  const matches = comps.filter(c => c.matchAtk).length;
-                  const matchRate = matches / comps.length;
-                  const w = this.state.formulaWeights;
-                  if (matchRate > 0.6) {
-                      w.hitWeight = Math.min(5.0, w.hitWeight + 0.05);
-                      w.blockPenalty = Math.max(0.5, w.blockPenalty - 0.02);
-                      w.protectPenalty = Math.max(0.5, w.protectPenalty - 0.02);
-                  } else if (matchRate < 0.3) {
-                      w.hitWeight = Math.max(0.5, w.hitWeight - 0.05);
-                      w.blockPenalty = Math.min(5.0, w.blockPenalty + 0.05);
-                  }
-                  aLog('[DEN] Дообучение по сравнениям: совпадений ' + matches + '/' + comps.length + ' (' + Math.round(matchRate * 100) + '%)');
-                  this.state.currentFightComparisons = [];
-              }
+              // Сравнения рекомендация vs факт не меняют formulaWeights (P2):
+              // они остаются в журнале решений для офлайн-оценки.
+              this.settleFightComparisons();
 
-              // Регрессия весов к базовым если винрейт упал
+              // Долгосрочная регрессия/коррекция по винрейту — выключена по умолчанию,
+              // чтобы не противоречить единому онлайн-контуру (P6).
               this.regressWeights();
 
               this.updateDevelopmentStage();
@@ -30807,6 +30900,11 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
           },
 
           // ========== ОНЛАЙН-ОБНОВЛЕНИЕ ВЕСОВ ПО РЕЗУЛЬТАТУ ХОДА ==========
+          // Единственный владелец formulaWeights (P6).
+          // Сигнал — экзогенный исход ХОДА (hit/block/miss) выбранного действия.
+          // Это наблюдаемая награда выбранного действия, а не контрфактическое
+          // сравнение со всеми альтернативами: обновление не доказывает оптимальность
+          // зоны (это проверяется только офлайн-сравнением политик, этап 4/10).
           updateWeightsOnline(zone, outcome, prof) {
               const w = this.state.formulaWeights || {};
               const dw = this.state.defaultWeights || { hitWeight: 2.0, blockPenalty: 2.0, protectPenalty: 1.0, patternBonus: 0.2, rotatePenalty: 0.3 };
@@ -30902,8 +31000,148 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
               return changed;
           },
 
-          // ========== РЕГРЕССИЯ ВЕСОВ К БАЗОВЫМ ==========
+          // ========== СРАВНЕНИЯ РЕКОМЕНДАЦИИ vs ФАКТ (P2) ==========
+          // Сравнения не меняют formulaWeights: они остаются в журнале решений
+          // для офлайн-оценки. Единственный владелец весов — updateWeightsOnline.
+          settleFightComparisons() {
+              const comps = this.state.currentFightComparisons || [];
+              if (comps.length > 0) {
+                  aLog('[DEN] Сравнения хода сохранены в журнале; веса не пересчитываются по совпадению (' + comps.length + ')');
+                  this.state.currentFightComparisons = [];
+              }
+          },
+
+          // ========== ОФЛАЙН-СРАВНЕНИЕ ПОЛИТИК (P7, этап 4/10) ==========
+          // Теневая оценка: читает закрытые записи журнала решений и сравнивает
+          // текущие/базовые/взвешенные варианты формулы по зонам атаки.
+          // Не меняет formulaWeights, действия и журнал решений. Единственный
+          // владелец весов остаётся updateWeightsOnline.
+          // v1 оценивает только веса зон атаки; защита, паттерны и CI не участвуют.
+          comparePoliciesOffline() {
+              if (this.state.offlinePolicyCompare !== true) return { ran: false, reason: 'disabled' };
+
+              const MIN_SAMPLES = 20;
+              const MAX_SAMPLES = 500;
+              const VALID_OUTCOMES = { hit: true, block: true, miss: true };
+
+              const eligible = [];
+              let skipped = 0;
+              (this.state.decisions || []).forEach(d => {
+                  if (!d || typeof d !== 'object') { skipped++; return; }
+                  if (d.status !== 'closed') { skipped++; return; }
+                  const outcome = VALID_OUTCOMES[d.outcome] ? d.outcome : null;
+                  const actAtk = Number(d.actAtk);
+                  if (!outcome || !Number.isInteger(actAtk) || actAtk < 1 || actAtk > 4) { skipped++; return; }
+                  eligible.push({ fightId: d.fightId, turn: Number(d.turn) || 0, actAtk: actAtk, outcome: outcome });
+              });
+
+              if (eligible.length < MIN_SAMPLES) {
+                  return { ran: false, reason: 'insufficient_data', samples: eligible.length, skipped: skipped };
+              }
+
+              const dropped = Math.max(0, eligible.length - MAX_SAMPLES);
+              const samples = eligible.slice(-MAX_SAMPLES);
+
+              const zones = {};
+              [1, 2, 3, 4].forEach(z => { zones[z] = { n: 0, hit: 0, block: 0, miss: 0 }; });
+              samples.forEach(e => {
+                  const z = zones[e.actAtk];
+                  z.n += 1;
+                  z[e.outcome] += 1;
+              });
+
+              const gm = this.state.generalModel || {};
+              const defDist = gm.zoneDefendDistribution || {};
+              const totalDefends = [1, 2, 3, 4].reduce((sum, z) => sum + (Number(defDist[z]) || 0), 0);
+              const protectChance = z => totalDefends > 0 ? (Number(defDist[z]) || 0) / totalDefends : 0.25;
+
+              [1, 2, 3, 4].forEach(z => {
+                  const st = zones[z];
+                  st.hitRate = st.n > 0 ? st.hit / st.n : 0;
+                  st.blockRate = st.n > 0 ? st.block / st.n : 0;
+                  st.protectChance = protectChance(z);
+              });
+
+              const cloneWeights = w => ({
+                  hitWeight: Number(w.hitWeight) || 0,
+                  blockPenalty: Number(w.blockPenalty) || 0,
+                  protectPenalty: Number(w.protectPenalty) || 0,
+                  patternBonus: Number(w.patternBonus) || 0,
+                  rotatePenalty: Number(w.rotatePenalty) || 0
+              });
+
+              const current = cloneWeights(this.state.formulaWeights || {});
+              const fallback = cloneWeights(this.state.defaultWeights || this.state.formulaWeights || {});
+              const candidateWeights = [
+                  { name: 'current', weights: current },
+                  { name: 'default', weights: fallback },
+                  { name: 'hit+10%', weights: Object.assign({}, current, { hitWeight: current.hitWeight * 1.1 }) },
+                  { name: 'block+10%', weights: Object.assign({}, current, { blockPenalty: current.blockPenalty * 1.1 }) },
+                  { name: 'protect-20%', weights: Object.assign({}, current, { protectPenalty: current.protectPenalty * 0.8 }) }
+              ];
+
+              const score = (weights, z) => {
+                  const st = zones[z];
+                  return st.hitRate * weights.hitWeight - st.blockRate * weights.blockPenalty + (1 - st.protectChance) * weights.protectPenalty;
+              };
+
+              const policies = candidateWeights.map(candidate => {
+                  const scores = {};
+                  [1, 2, 3, 4].forEach(z => { scores[z] = score(candidate.weights, z); });
+                  const ranking = [1, 2, 3, 4].slice().sort((a, b) => scores[b] - scores[a] || a - b);
+                  let aligned = 0;
+                  let top2 = 0;
+                  let actionScoreSum = 0;
+                  samples.forEach(e => {
+                      if (ranking[0] === e.actAtk) aligned += 1;
+                      if (ranking.indexOf(e.actAtk) < 2) top2 += 1;
+                      actionScoreSum += scores[e.actAtk];
+                  });
+                  return {
+                      name: candidate.name,
+                      weights: candidate.weights,
+                      scores: scores,
+                      ranking: ranking,
+                      alignment: aligned / samples.length,
+                      top2Alignment: top2 / samples.length,
+                      meanActionScore: actionScoreSum / samples.length
+                  };
+              });
+
+              let best = policies[0];
+              policies.forEach(p => {
+                  if (p.alignment > best.alignment ||
+                      (p.alignment === best.alignment && p.meanActionScore > best.meanActionScore)) best = p;
+              });
+
+              const report = {
+                  ran: true,
+                  enabled: true,
+                  generatedAt: Date.now(),
+                  samples: samples.length,
+                  skipped: skipped,
+                  dropped: dropped,
+                  zones: zones,
+                  policies: policies,
+                  best: { name: best.name, alignment: best.alignment, top2Alignment: best.top2Alignment, meanActionScore: best.meanActionScore, ranking: best.ranking },
+                  baseline: { name: 'default', alignment: policies[1].alignment, meanActionScore: policies[1].meanActionScore, ranking: policies[1].ranking },
+                  formulaWeights: current,
+                  defaultWeights: fallback,
+                  shadowOnly: true,
+                  note: 'Теневое офлайн-сравнение: не меняет веса, действия и журнал решений. v1 оценивает только зоны атаки.'
+              };
+
+              this.state.offlinePolicyReport = report;
+              this.state.offlinePolicyUpdatedAt = report.generatedAt;
+              this.save();
+              aLog('[DEN] Офлайн-сравнение политик: выборка ' + samples.length + ' (' + skipped + ' пропущено), лучшая: ' + best.name +
+                  ' (выравнивание ' + (best.alignment * 100).toFixed(1) + '%, база default: ' + (policies[1].alignment * 100).toFixed(1) + '%)');
+              return report;
+          },
+
+          // ========== РЕГРЕССИЯ ВЕСОВ К БАЗОВЫМ (выключена по умолчанию) ==========
           regressWeights() {
+              if (this.state.longTermWeightAdjust !== true) return;
               const w = this.state.formulaWeights || {};
               const dw = this.state.defaultWeights || { hitWeight: 2.0, blockPenalty: 2.0, protectPenalty: 1.0, patternBonus: 0.2, rotatePenalty: 0.3 };
               const fs = this.state.formulaStats || {};
@@ -31126,6 +31364,7 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
           },
 
           trainFormulaWeights() {
+              if (this.state.longTermWeightAdjust !== true) return; // по умолчанию выключено (P6)
               const stats = this.state.formulaStats;
               if (!stats || stats.totalFights < 3) return;
 
@@ -31285,24 +31524,138 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
                   }
               }
 
-              // Мгновенное дообучение весов: если рекомендация совпала с фактом и это DEN-источник — укрепляем веса
-              if (rec.source.startsWith('DEN') && comparison.matchAtk) {
-                  const w = this.state.formulaWeights;
-                  w.hitWeight = Math.min(5.0, w.hitWeight + 0.02);
-                  w.blockPenalty = Math.max(0.5, w.blockPenalty - 0.01);
-              }
-              // Если рекомендация не совпала с фактом, а факт принёс результат (hit) — корректируем в сторону факта
-              if (rec.source.startsWith('DEN') && !comparison.matchAtk && live && live.attacks && live.attacks.length) {
-                  const lastOutcome = live.outcomes && live.outcomes.length ? live.outcomes[live.outcomes.length - 1] : '';
-                  if (lastOutcome === 'hit') {
-                      // Факт сработал лучше рекомендации — подтягиваем веса к факту
-                      const w = this.state.formulaWeights;
-                      w.hitWeight = Math.max(0.5, w.hitWeight - 0.02);
-                  }
-              }
+              // P2: обучение по совпадению рекомендации с фактом удалено.
+              // formulaWeights меняет только updateWeightsOnline по экзогенному исходу хода.
+              // Сравнения сохраняются для теневой оценки (журнал решений).
 
               this.save();
               aLog('[DEN] Сравнение рекомендации vs факт: recommend atk=' + rec.atk + ', actual atk=' + (pick ? pick.atk : '?') + ', match=' + comparison.matchAtk);
+          },
+
+          // ========== ЖУРНАЛ РЕШЕНИЙ (P5) ==========
+          // Журнал append-only: одно решение = одна запись, ключ (fightId, turn).
+          // Повторная отправка/retry того же хода обновляет открытую запись, а не создаёт дубль.
+          // Результат хода закрывает ровно одну открытую запись (по зоне, иначе самую старую).
+          _maxDecisions() { return 1000; },
+
+          logDecision(fightId, turn, rec, pick, live, source) {
+              if (!this.state.initialized) return null;
+              if (!fightId) return null;
+              if (!this.state.decisions || !Array.isArray(this.state.decisions)) this.state.decisions = [];
+              const decisions = this.state.decisions;
+              const turnNum = Number(turn) || 0;
+              if (!Number.isInteger(this.state.decisionSeq) || this.state.decisionSeq < 0) this.state.decisionSeq = 0;
+
+              // Дедup: повторная отправка того же хода не создаёт дубликат
+              const existing = decisions.find(d => d && d.fightId === fightId && Number(d.turn) === turnNum);
+              if (existing) {
+                  if (existing.status === 'open') {
+                      if (rec) {
+                          existing.recAtk = rec.atk;
+                          existing.recDef = rec.def;
+                          existing.recSource = rec.source;
+                          existing.recConfidence = rec.confidence;
+                          existing.modelVersion = this.state.formulaVersion;
+                      }
+                      if (pick) { existing.actAtk = pick.atk; existing.actDef = pick.def; }
+                      if (source) existing.source = source;
+                      if (!existing.decisionId) {
+                          this.state.decisionSeq++;
+                          existing.decisionId = 'den-' + fightId + '-' + this.state.decisionSeq;
+                          existing.decisionSeq = this.state.decisionSeq;
+                      }
+                      existing.schemaVersion = 2;
+                      existing.ts = Date.now();
+                      this.save();
+                  }
+                  return existing;
+              }
+
+              this.state.decisionSeq++;
+              const entry = {
+                  fightId: fightId,
+                  turn: turnNum,
+                  decisionId: 'den-' + fightId + '-' + this.state.decisionSeq,
+                  decisionSeq: this.state.decisionSeq,
+                  ts: Date.now(),
+                  recAtk: rec ? rec.atk : null,
+                  recDef: rec ? rec.def : null,
+                  recSource: rec ? rec.source : null,
+                  recConfidence: rec ? rec.confidence : null,
+                  actAtk: pick ? pick.atk : null,
+                  actDef: pick ? pick.def : null,
+                  source: source || 'heuristic',
+                  status: 'open',
+                  outcome: null,
+                  closedAt: null,
+                  resultTurn: null,
+                  modelVersion: this.state.formulaVersion,
+                  schemaVersion: 2
+              };
+              decisions.push(entry);
+              this._pruneDecisions(decisions);
+              this.save();
+              return entry;
+          },
+
+          closeTurnResults(fightId, ourMatches) {
+              if (!fightId) return 0;
+              if (!Array.isArray(ourMatches) || ourMatches.length === 0) return 0;
+              if (!this.state.decisions || !Array.isArray(this.state.decisions)) this.state.decisions = [];
+              const decisions = this.state.decisions;
+              let closed = 0;
+              ourMatches.forEach(mt => {
+                  if (!mt) return;
+                  const decisionId = typeof mt.decisionId === 'string' ? mt.decisionId : '';
+                  const d = decisionId
+                      ? decisions.find(x => x && x.fightId === fightId && x.decisionId === decisionId && x.status === 'open')
+                      : null;
+                  if (!d) {
+                      mt.ambiguous = true;
+                      mt.ambiguousReason = decisionId ? 'decision-not-found' : 'missing-decision-id';
+                      return;
+                  }
+                  if (d.actAtk !== mt.zone) {
+                      d.status = 'ambiguous';
+                      d.ambiguousReason = 'zone-mismatch';
+                      d.closedAt = Date.now();
+                      mt.ambiguous = true;
+                      mt.ambiguousReason = 'zone-mismatch';
+                      return;
+                  }
+                  d.status = 'closed';
+                  d.outcome = (mt.outcome === 'crit') ? 'hit' : mt.outcome;
+                  d.closedAt = Date.now();
+                  d.resultTurn = Number(mt.turn) || d.turn;
+                  d.learningEventId = d.decisionId + ':' + d.resultTurn + ':' + d.outcome;
+                  mt.learningEventId = d.learningEventId;
+                  mt.trainingApproved = true;
+                  closed++;
+              });
+              if (closed > 0) this.save();
+              return closed;
+          },
+
+          _pruneDecisions(decisions) {
+              const max = this._maxDecisions();
+              if (decisions.length <= max) return;
+              // Сначала удаляем закрытые с начала, не трогая незавершённые
+              let i = 0;
+              while (decisions.length > max && i < decisions.length) {
+                  if (decisions[i].status === 'closed') decisions.splice(i, 1);
+                  else i++;
+              }
+              // Крайний случай: открытые не удаляются молча. Старые открытые
+              // переводятся в abandoned с диагностической причиной и затем удаляются.
+              while (decisions.length > max) {
+                  const idx = decisions.findIndex(d => d.status === 'open' || d.status === 'ambiguous');
+                  if (idx < 0) break;
+                  const d = decisions[idx];
+                  d.status = 'abandoned';
+                  d.abandonedReason = 'journal-limit';
+                  d.closedAt = Date.now();
+                  decisions.splice(idx, 1);
+              }
           },
 
           // ========== 6. ПРИНЯТИЕ РЕШЕНИЙ (управление боем) ==========
@@ -31462,7 +31815,26 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
               decision.confidence += 0.4;
 
               // ========== ВЫБОР ЗОН ЗАЩИТЫ ==========
-              const defRanked = [1, 2, 3, 4].slice().sort((a, b) => (attDist[b] || 0) - (attDist[a] || 0));
+              let defRanked = [1, 2, 3, 4].slice().sort((a, b) => (attDist[b] || 0) - (attDist[a] || 0));
+              const activeModel = this.state.activeModel;
+              if (activeModel && activeModel.candidateModel) {
+                  const winner = activeModel.candidateModel.winner;
+                  const lastOppZone = this._lastOpponentAttackZone(live);
+                  let predicted = null;
+                  if (winner === 'markov' && lastOppZone && activeModel.candidateModel.markov) {
+                      predicted = activeModel.candidateModel.markov[lastOppZone] || null;
+                  } else if (winner === 'marginal') {
+                      predicted = activeModel.candidateModel.marginal || null;
+                  }
+                  if (predicted) {
+                      defRanked = [1, 2, 3, 4].slice().sort((a, b) =>
+                          (Number(predicted[b]) || 0) - (Number(predicted[a]) || 0) ||
+                          (attDist[b] || 0) - (attDist[a] || 0) ||
+                          a - b
+                      );
+                      decision.reasoning.push('Активная модель ' + activeModel.modelId + ': защита по прогнозу ' + winner);
+                  }
+              }
               decision.def = [defRanked[0], defRanked[1]];
               decision.confidence += 0.3;
               decision.reasoning.push('Защита против предпочтений оппонента: ' + defRanked.slice(0, 2).map(z => (ZONES.find(x => x.id === z) || {}).name).join(' + '));
@@ -31576,6 +31948,7 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } ca
           joinHold: 0,
           joinLock: false,
           busyAt: 0,
+          telemetryNextAt: 0,
           healTrip: false,
           healHold: 0,
           lastStatusAt: 0,
@@ -32066,38 +32439,42 @@ function scheduleBlocked(data) {
               damageTotal: { 1: 0, 2: 0, 3: 0, 4: 0 },
               consecutiveBlocked: { 1: 0, 2: 0, 3: 0, 4: 0 },
               defenseProbability: { 1: 0, 2: 0, 3: 0, 4: 0 },
-              lastAttackZone: 0,
-              opponentRecentBlocks: []
-          };
-          try { s = Object.assign(s, JSON.parse(sessionStorage.getItem(LS_LIVE) || '{}')); } catch (e) { }
-          const id = fightId();
-          const saved = loadPicked();
-          if (s.id !== id) {
-              aLog('liveState: новый бой id=' + id + ' (старое=' + s.id + ')');
-              s = {
-                  id: id,
-                  attacks: [],
-                  outcomes: [],
-                  lastLog: '',
-                  plan: saved.plan,
-                  buffs: saved.buffs,
-                  opp: { 1: 0, 2: 0, 3: 0, 4: 0 },
-                  blocked: { 1: 0, 2: 0, 3: 0, 4: 0 },
-                  oppRecentAttacks: [],
-                  oppBlockCounts: { 1: 0, 2: 0, 3: 0, 4: 0 },
-                  armorHistory: { 1: [], 2: [], 3: [], 4: [] },
-                  turnNumber: 0,
-                  attackCount: { 1: 0, 2: 0, 3: 0, 4: 0 },
-                  attackSuccess: { 1: 0, 2: 0, 3: 0, 4: 0 },
-                  attackBlocked: { 1: 0, 2: 0, 3: 0, 4: 0 },
-                  attackMissed: { 1: 0, 2: 0, 3: 0, 4: 0 },
-                  damageTotal: { 1: 0, 2: 0, 3: 0, 4: 0 },
-                  consecutiveBlocked: { 1: 0, 2: 0, 3: 0, 4: 0 },
-                  defenseProbability: { 1: 0, 2: 0, 3: 0, 4: 0 },
-                  lastAttackZone: 0,
-                  opponentRecentBlocks: []
-              };
-          }
+               lastAttackZone: 0,
+               opponentRecentBlocks: [],
+               oppSeqLen: 0,
+               ourMatchesLen: 0
+           };
+           try { s = Object.assign(s, JSON.parse(sessionStorage.getItem(LS_LIVE) || '{}')); } catch (e) { }
+           const id = fightId();
+           const saved = loadPicked();
+           if (s.id !== id) {
+               aLog('liveState: новый бой id=' + id + ' (старое=' + s.id + ')');
+               s = {
+                   id: id,
+                   attacks: [],
+                   outcomes: [],
+                   lastLog: '',
+                   plan: saved.plan,
+                   buffs: saved.buffs,
+                   opp: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                   blocked: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                   oppRecentAttacks: [],
+                   oppBlockCounts: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                   armorHistory: { 1: [], 2: [], 3: [], 4: [] },
+                   turnNumber: 0,
+                   attackCount: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                   attackSuccess: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                   attackBlocked: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                   attackMissed: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                   damageTotal: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                   consecutiveBlocked: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                   defenseProbability: { 1: 0, 2: 0, 3: 0, 4: 0 },
+                   lastAttackZone: 0,
+                   opponentRecentBlocks: [],
+                   oppSeqLen: 0,
+                   ourMatchesLen: 0
+               };
+           }
           if (!s.buffs || !s.buffs.length) s.buffs = saved.buffs;
           if (!s.plan) s.plan = saved.plan;
           if (!s.outcomes) s.outcomes = [];
@@ -32112,8 +32489,12 @@ function scheduleBlocked(data) {
           if (!s.damageTotal) s.damageTotal = { 1: 0, 2: 0, 3: 0, 4: 0 };
           if (!s.consecutiveBlocked) s.consecutiveBlocked = { 1: 0, 2: 0, 3: 0, 4: 0 };
           if (!s.defenseProbability) s.defenseProbability = { 1: 0, 2: 0, 3: 0, 4: 0 };
-          if (typeof s.lastAttackZone !== 'number') s.lastAttackZone = 0;
-          if (!s.opponentRecentBlocks) s.opponentRecentBlocks = [];
+           if (typeof s.lastAttackZone !== 'number') s.lastAttackZone = 0;
+           if (!s.opponentRecentBlocks) s.opponentRecentBlocks = [];
+           // Счётчики обработанных событий лога: обеспечивают идемпотентность rememberTurn
+           // и восстановление после перезагрузки страницы.
+           if (typeof s.oppSeqLen !== 'number' || s.oppSeqLen < 0) s.oppSeqLen = 0;
+           if (typeof s.ourMatchesLen !== 'number' || s.ourMatchesLen < 0) s.ourMatchesLen = 0;
           aLog('liveState: id=' + s.id + ', plan=' + s.plan + ', buffs=' + (s.buffs ? s.buffs.join(',') : 'нет') + ', turn=' + s.turnNumber);
           return s;
       }
@@ -32134,32 +32515,35 @@ function scheduleBlocked(data) {
           const text = logText();
           const oppHits = { 1: 0, 2: 0, 3: 0, 4: 0 };
           const blocked = { 1: 0, 2: 0, 3: 0, 4: 0 };
+          // Последовательности событий в порядке лога — основа дельта-учёта:
+          // обработчик запоминает, сколько событий уже учтено, и берёт только новые.
+          const oppAttackSeq = [];
+          const ourMatches = [];
           let ourOutcome = '';
           let ourAttackZone = 0;
           let ourAttackOutcome = '';
           const zoneRe = '(Голова|Торс|Пах|Ноги)';
           if (me && opp) {
-              const reOpp = new RegExp(escapeRe(opp) + '[\\s\\S]{0,40}→[\\s\\S]{0,40}' + escapeRe(me) + '[\\s\\S]{0,20}:\\s*' + zoneRe, 'g');
-              const reMe = new RegExp(escapeRe(me) + '[\\s\\S]{0,40}→[\\s\\S]{0,40}' + escapeRe(opp) + '[\\s\\S]{0,24}:\\s*' + zoneRe + '\\s*—\\s*(БЛОК|ПОПАДАНИЕ|КРИТ|МИМО)', 'g');
+              const reOpp = new RegExp(escapeRe(opp) + '[^→\\n]{0,40}→[^→\\n]{0,40}' + escapeRe(me) + '[^→\\n]{0,20}:\\s*' + zoneRe, 'g');
+              const reMe = new RegExp(escapeRe(me) + '[^→\\n]{0,40}→[^→\\n]{0,40}' + escapeRe(opp) + '[^→\\n]{0,24}:\\s*' + zoneRe + '\\s*—\\s*(БЛОК|ПОПАДАНИЕ|КРИТ|МИМО)', 'g');
               let m;
-              while ((m = reOpp.exec(text))) { const id = ZONE_BY_NAME[m[1]]; if (id) oppHits[id]++; }
+              while ((m = reOpp.exec(text))) { const id = ZONE_BY_NAME[m[1]]; if (id) { oppHits[id]++; oppAttackSeq.push(id); } }
               while ((m = reMe.exec(text))) {
                   const id = ZONE_BY_NAME[m[1]];
                   ourAttackZone = id;
+                  let outcome = 'hit';
                   if (m[2] === 'БЛОК') {
                       if (id) blocked[id]++;
-                      ourOutcome = 'block';
-                      ourAttackOutcome = 'block';
+                      outcome = 'block';
                   } else if (m[2] === 'МИМО') {
-                      ourOutcome = 'miss';
-                      ourAttackOutcome = 'miss';
-                  } else {
-                      ourOutcome = 'hit';
-                      ourAttackOutcome = 'hit';
+                      outcome = 'miss';
                   }
+                  if (id) ourMatches.push({ zone: id, outcome: outcome });
+                  ourOutcome = outcome;
+                  ourAttackOutcome = outcome;
               }
           }
-          return { text: text, oppHits: oppHits, blocked: blocked, ourOutcome: ourOutcome, ourAttackZone: ourAttackZone, ourAttackOutcome: ourAttackOutcome };
+          return { text: text, oppHits: oppHits, blocked: blocked, oppAttackSeq: oppAttackSeq, ourMatches: ourMatches, ourOutcome: ourOutcome, ourAttackZone: ourAttackZone, ourAttackOutcome: ourAttackOutcome };
       }
 
       function savePicked(picked, plan) {
@@ -32182,50 +32566,60 @@ function scheduleBlocked(data) {
       }
       function rememberTurn(live, scanned) {
           const text = (scanned && scanned.text) || '';
-          if (!text || text === live.lastLog) return;
+          const oppSeq = (scanned && scanned.oppAttackSeq) || [];
+          const ourMatches = (scanned && scanned.ourMatches) || [];
+          // Дельта-учёт: из лога извлекаются ВСЕ события за бой (накопительно),
+          // а учитываются только те, которые ещё не были обработаны.
+          // Повторный вызов на том же состоянии лога не меняет статистику.
+          const oppLen = Number(live.oppSeqLen) || 0;
+          const ourLen = Number(live.ourMatchesLen) || 0;
+          const newOpp = oppSeq.length > oppLen ? oppSeq.slice(oppLen) : [];
+          const newOur = ourMatches.length > ourLen ? ourMatches.slice(ourLen) : [];
+          live.oppSeqLen = Math.max(oppLen, oppSeq.length);
+          live.ourMatchesLen = Math.max(ourLen, ourMatches.length);
+          const delta = {
+              oppHits: { 1: 0, 2: 0, 3: 0, 4: 0 },
+              blocked: { 1: 0, 2: 0, 3: 0, 4: 0 },
+              oppSeq: newOpp.slice(),
+              ourMatches: newOur.map(m => ({ zone: m.zone, outcome: m.outcome }))
+          };
           live.lastLog = text.slice(0, 500);
-          [1, 2, 3, 4].forEach(id => {
-              live.opp[id] = (Number(live.opp[id]) || 0) + (scanned.oppHits[id] || 0);
-              live.blocked[id] = (Number(live.blocked[id]) || 0) + (scanned.blocked[id] || 0);
+          if (!newOpp.length && !newOur.length) {
+              // Новых событий нет — состояние не меняется (идемпотентность)
+              return delta;
+          }
+          newOpp.forEach(z => {
+              live.opp[z] = (Number(live.opp[z]) || 0) + 1;
+              delta.oppHits[z] = (Number(delta.oppHits[z]) || 0) + 1;
+              live.oppRecentAttacks.push(z);
           });
-          if (scanned.ourOutcome) live.outcomes = (live.outcomes || []).concat(scanned.ourOutcome).slice(-12);
-          if (scanned.oppHits) {
-              Object.keys(scanned.oppHits).forEach(key => {
-                  const id = Number(key);
-                  const count = scanned.oppHits[id] || 0;
-                  for (let i = 0; i < count; i++) {
-                      live.oppRecentAttacks.push(id);
-                  }
-              });
-              if (live.oppRecentAttacks.length > 6) {
-                  live.oppRecentAttacks = live.oppRecentAttacks.slice(-6);
+          if (live.oppRecentAttacks.length > 6) {
+              live.oppRecentAttacks = live.oppRecentAttacks.slice(-6);
+          }
+          newOur.forEach(m => {
+              const z = m.zone;
+              if (m.outcome === 'block') {
+                  live.blocked[z] = (Number(live.blocked[z]) || 0) + 1;
+                  delta.blocked[z] = (Number(delta.blocked[z]) || 0) + 1;
+                  live.oppBlockCounts[z] = (Number(live.oppBlockCounts[z]) || 0) + 1;
               }
-          }
-          if (scanned.blocked) {
-              Object.keys(scanned.blocked).forEach(key => {
-                  const id = Number(key);
-                  const count = scanned.blocked[id] || 0;
-                  live.oppBlockCounts[id] = (Number(live.oppBlockCounts[id]) || 0) + count;
-              });
-          }
-          // Запись нашей атаки по зоне
-          if (scanned.ourAttackZone) {
-              const z = scanned.ourAttackZone;
+              if (m.outcome) live.outcomes = (live.outcomes || []).concat(m.outcome).slice(-12);
+              // Запись нашей атаки по зоне
               live.attackCount[z] = (Number(live.attackCount[z]) || 0) + 1;
-               live.lastAttackZone = z;
-               if (!live.attacks) live.attacks = [];
-               live.attacks.push(z);
-               if (live.attacks.length > 12) live.attacks = live.attacks.slice(-12);
-              if (scanned.ourAttackOutcome === 'hit' || scanned.ourAttackOutcome === 'crit') {
+              live.lastAttackZone = z;
+              if (!live.attacks) live.attacks = [];
+              live.attacks.push(z);
+              if (live.attacks.length > 12) live.attacks = live.attacks.slice(-12);
+              if (m.outcome === 'hit' || m.outcome === 'crit') {
                   live.attackSuccess[z] = (Number(live.attackSuccess[z]) || 0) + 1;
                   live.consecutiveBlocked[z] = 0;
-              } else if (scanned.ourAttackOutcome === 'block') {
+              } else if (m.outcome === 'block') {
                   live.attackBlocked[z] = (Number(live.attackBlocked[z]) || 0) + 1;
                   live.consecutiveBlocked[z] = (Number(live.consecutiveBlocked[z]) || 0) + 1;
                   // Трек последних зон, где противник блокировал наши атаки
                   live.opponentRecentBlocks.unshift(z);
                   if (live.opponentRecentBlocks.length > 5) live.opponentRecentBlocks.pop();
-              } else if (scanned.ourAttackOutcome === 'miss') {
+              } else if (m.outcome === 'miss') {
                   live.attackMissed[z] = (Number(live.attackMissed[z]) || 0) + 1;
                   live.consecutiveBlocked[z] = 0;
               }
@@ -32233,7 +32627,7 @@ function scheduleBlocked(data) {
               const total = (live.attackCount[z] || 0);
               const blockedCount = (live.attackBlocked[z] || 0) + (live.attackMissed[z] || 0);
               live.defenseProbability[z] = total > 0 ? Math.round((blockedCount / total) * 1000) / 1000 : 0;
-          }
+          });
           const armor = opponentArmor();
           if (armor) {
               [1, 2, 3, 4].forEach(id => {
@@ -32248,6 +32642,7 @@ function scheduleBlocked(data) {
           }
           live.turnNumber = (live.turnNumber || 0) + 1;
           saveLive(live);
+          return delta;
       }
       function opponentArmor() {
           const heads = document.querySelectorAll('.arena-fighter-zone-heading');
@@ -33371,6 +33766,165 @@ function scheduleBlocked(data) {
           try { localStorage.setItem(LS_HIST, JSON.stringify(list.slice(0, 30))); } catch (e) { }
       }
 
+      const BattleTelemetry = {
+          maxQueue: 5000,
+
+          loadConfig() {
+              try {
+                  const cfg = JSON.parse(localStorage.getItem(LS_TELEMETRY_CFG) || '{}');
+                  return {
+                      endpoint: typeof cfg.endpoint === 'string' ? cfg.endpoint : 'http://127.0.0.1:37123',
+                      token: typeof cfg.token === 'string' ? cfg.token : ''
+                  };
+              } catch (_) {
+                  return { endpoint: 'http://127.0.0.1:37123', token: '' };
+              }
+          },
+
+          loadQueue() {
+              try {
+                  const queue = JSON.parse(localStorage.getItem(LS_TELEMETRY_QUEUE) || '[]');
+                  return Array.isArray(queue) ? queue : [];
+              } catch (_) {
+                  return [];
+              }
+          },
+
+          saveQueue(queue) {
+              try { localStorage.setItem(LS_TELEMETRY_QUEUE, JSON.stringify(queue.slice(-this.maxQueue))); } catch (_) {}
+          },
+
+          loadAck() {
+              try {
+                  const ack = JSON.parse(localStorage.getItem(LS_TELEMETRY_ACK) || '[]');
+                  return Array.isArray(ack) ? ack : [];
+              } catch (_) {
+                  return [];
+              }
+          },
+
+          saveAck(ack) {
+              try { localStorage.setItem(LS_TELEMETRY_ACK, JSON.stringify(ack.slice(-5000))); } catch (_) {}
+          },
+
+          makeEventId(fightId) {
+              let ids = {};
+              try {
+                  const saved = JSON.parse(localStorage.getItem(LS_TELEMETRY_EVENT_IDS) || '{}');
+                  if (saved && typeof saved === 'object') ids = saved;
+              } catch (_) {}
+              const fightKey = String(fightId || 'unknown');
+              if (typeof ids[fightKey] === 'string' && /^bt-[a-zA-Z0-9_-]{8,128}$/.test(ids[fightKey])) {
+                  return ids[fightKey];
+              }
+              let random = '';
+              try {
+                  const values = new Uint32Array(4);
+                  crypto.getRandomValues(values);
+                  random = Array.from(values).map(v => v.toString(16).padStart(8, '0')).join('');
+              } catch (_) {
+                  random = String(Date.now()) + '-' + String(Math.random()).slice(2);
+              }
+              const eventId = 'bt-' + fightKey.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) + '-' + random.slice(0, 32);
+              ids[fightKey] = eventId;
+              const keys = Object.keys(ids).slice(-5000);
+              const compact = {};
+              keys.forEach(key => { compact[key] = ids[key]; });
+              try { localStorage.setItem(LS_TELEMETRY_EVENT_IDS, JSON.stringify(compact)); } catch (_) {}
+              return eventId;
+          },
+
+          enqueue(fightId, result, live, scanned) {
+              const ack = this.loadAck();
+              const eventId = this.makeEventId(fightId);
+              if (ack.includes(eventId)) return eventId;
+              const packet = {
+                  schema: 'battle-telemetry/v1',
+                  eventId,
+                  fightId: String(fightId || ''),
+                  turnCount: live && Number.isInteger(live.turnNumber) ? live.turnNumber : 0,
+                  capturedAt: new Date().toISOString(),
+                  client: {
+                      role: (typeof authState !== 'undefined' && authState.isRoot) ? 'ROOT' : 'DEMO'
+                  },
+                  events: [
+                      { type: 'battle-result', result: String(result || 'unknown') },
+                      { type: 'battle-log', text: String(scanned && scanned.text || '').slice(0, 1500) },
+                      { type: 'turn-summary', oppRecentAttacks: (live && live.oppRecentAttacks) ? live.oppRecentAttacks.slice(-20) : [], outcomes: (live && live.outcomes) ? live.outcomes.slice(-20) : [] }
+                  ]
+              };
+              const queue = this.loadQueue();
+              if (!queue.some(x => x && x.payload && x.payload.eventId === eventId)) {
+                  queue.push({ status: 'queued', payload: packet, enqueuedAt: Date.now(), attempts: 0 });
+                  this.saveQueue(queue);
+              }
+              this.flush();
+              return eventId;
+          },
+
+          flush() {
+              const cfg = this.loadConfig();
+              if (!cfg.token) return;
+              const queue = this.loadQueue();
+              const item = queue.find(x => x && x.status === 'queued') || queue.find(x => x && x.status === 'sending');
+              if (!item) return;
+              item.status = 'sending';
+              item.attempts = (Number(item.attempts) || 0) + 1;
+              item.lastAttemptAt = Date.now();
+              this.saveQueue(queue);
+
+              const accepted = (response, status) => {
+                  if (Number(status) && !(Number(status) >= 200 && Number(status) < 300)) {
+                      failed();
+                      return;
+                  }
+                  let body = null;
+                  try { body = JSON.parse(response); } catch (_) { body = null; }
+                  if (!body || body.ok !== true || !['received', 'duplicate'].includes(body.status)) return;
+                  if (body.eventId !== item.payload.eventId) {
+                      failed();
+                      return;
+                  }
+                  const remaining = this.loadQueue().filter(x => x && x.payload && x.payload.eventId !== item.payload.eventId);
+                  this.saveQueue(remaining);
+                  const ack = this.loadAck();
+                  ack.push(item.payload.eventId);
+                  this.saveAck(ack);
+                  setTimeout(() => this.flush(), 100);
+              };
+
+              const failed = () => {
+                  const current = this.loadQueue();
+                  const entry = current.find(x => x && x.payload && x.payload.eventId === item.payload.eventId);
+                  if (entry) entry.status = 'queued';
+                  this.saveQueue(current);
+              };
+
+              if (typeof GM_xmlhttpRequest === 'function') {
+                  GM_xmlhttpRequest({
+                      method: 'POST',
+                      url: cfg.endpoint.replace(/\/$/, '') + '/v1/telemetry/events',
+                      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.token },
+                      data: JSON.stringify(item.payload),
+                      timeout: 10000,
+                      onload: response => accepted(response.responseText, response.status),
+                      onerror: failed,
+                      ontimeout: failed
+                  });
+              } else if (typeof fetch === 'function') {
+                  fetch(cfg.endpoint.replace(/\/$/, '') + '/v1/telemetry/events', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.token },
+                      body: JSON.stringify(item.payload),
+                      cache: 'no-store'
+                  }).then(async response => {
+                      if (response.ok) accepted(await response.text(), response.status);
+                      else failed();
+                  }).catch(failed);
+              }
+          }
+      };
+
       function handleResult() {
           if (A.resultHandled) return;
           const id = fightId();
@@ -33410,6 +33964,16 @@ function scheduleBlocked(data) {
 
             try {
                 const live = liveState();
+                const scanned = scanLog(me, opp);
+                const turnDelta = rememberTurn(live, scanned);
+                try { BattleTelemetry.enqueue(id, result, live, scanned); } catch (e) { aLog('[Telemetry] Ошибка постановки BattleTelemetry в очередь: ' + e); }
+                if (id) {
+                    turnDelta.ourMatches.forEach(mt => {
+                        if (live.lastDecisionId) mt.decisionId = live.lastDecisionId;
+                        mt.turn = live.lastDecisionTurn != null ? live.lastDecisionTurn : live.turnNumber;
+                    });
+                    DEN.closeTurnResults(id, turnDelta.ourMatches);
+                }
                 DEN.audit(id, result, me, opp, live);
             } catch (e) {
                 aLog('[DEN] Ошибка аудита боя: ' + e);
@@ -33471,6 +34035,20 @@ function scheduleBlocked(data) {
       function stepReconciliation(state) {
           if (!state.pending) return 'idle';
           if (!/Выбери/.test(state.buttonText || '')) return 'confirmed';
+          if (state.pending.baseLog && state.scanned && state.scanned.text === state.pending.baseLog) {
+              if (state.now < state.pending.sentAt + STEP_CONFIRM_MS) return 'wait';
+              if (state.now < (state.pending.nextCheckAt || 0)) return 'wait';
+              if (state.pending.attempts < STEP_MAX_ATTEMPTS) return 'retry';
+              return 'manual';
+          }
+          if (!state.scanned || !String(state.scanned.text || '').trim()) {
+              if (state.now < state.pending.sentAt + 30000) return 'wait';
+              return 'wait';
+          }
+          if (!state.scanned.ourAttackZone || !state.scanned.ourAttackOutcome) {
+              if (state.now < state.pending.sentAt + 30000) return 'wait';
+              return 'wait';
+          }
           if (state.scanned && state.scanned.ourAttackZone === state.pending.atk && state.scanned.ourAttackOutcome) return 'confirmed';
           if (state.now < state.pending.sentAt + STEP_CONFIRM_MS) return 'wait';
           if (state.now < (state.pending.nextCheckAt || 0)) return 'wait';
@@ -33517,6 +34095,7 @@ function scheduleBlocked(data) {
           });
           if (decision === 'confirmed') {
               clearStepPending();
+              A.manualRequired = false;
               A.busy = false;
               A.busyAt = 0;
               return;
@@ -33556,27 +34135,38 @@ function scheduleBlocked(data) {
           const me = sideName('.group1');
           const opp = sideName('.group2');
           const scanned = scanLog(me, opp);
-          if (/Победители/.test(scanned.text)) { aLog('Бой: Победители найдены в логе, обработка результата'); handleResult(); A.busy = false; return; }
+          if (!scanned.text.trim() && !A.stepPending && !forcedPick) {
+              aLog('Бой: пустой лог, пропуск (нет данных для выбора)');
+              if (A.busy) { A.busy = false; A.busyAt = 0; }
+              return;
+          }
           const btn = choiceButton();
           if (!btn) { aLog('Бой: choiceButton() вернул null, элемент #fight-button-text не найден'); A.busy = false; return; }
-          if (!/Выбери/.test(btn.innerText || '')) { aLog('Бой: текст кнопки не содержит "Выбери" (text="' + (btn.innerText || '') + '")'); A.busy = false; return; }
-          if (A.stepSent && !forcedPick) { reconcileStep(); return; }
           const defBox = zoneBox('blindfight-defence', 'defence_1');
           const atkBox = zoneBox('blindfight-attack', 'attack_1');
-          if (!defBox) { aLog('Бой: zoneBox blindfight-defence defence_1 не найден'); A.busy = false; return; }
-          if (!atkBox) { aLog('Бой: zoneBox blindfight-attack attack_1 не найден'); A.busy = false; return; }
           aLog('Бой: все проверки пройдены, выбор зон...');
-          const live = liveState();
-           rememberTurn(live, scanned);
+           const live = liveState();
+           const turnDelta = rememberTurn(live, scanned);
            const fightMatch = (location.pathname || '').match(/\/fight\/(\d+)/);
            const fid = fightMatch ? fightMatch[1] : '';
-           DEN.collect(fid, me, opp, live, scanned);
+           if (fid) {
+               try {
+                   const decisionId = (A.stepPending && A.stepPending.decisionId) || live.lastDecisionId || null;
+                   turnDelta.ourMatches.forEach(mt => {
+                       if (decisionId) mt.decisionId = decisionId;
+                       mt.turn = live.lastDecisionTurn != null ? live.lastDecisionTurn : live.turnNumber;
+                   });
+                   DEN.closeTurnResults(fid, turnDelta.ourMatches);
+               } catch (e) { }
+           }
+           DEN.collect(fid, me, opp, live, turnDelta);
            const strat = STRATS[cfg.strategy] || STRATS.rampart;
           aLog('Бой: режим=' + (cfg.strategy || 'неизвестно') + ', план=' + strat.plan + ', заголовок=' + strat.title);
+let denDecision = null;
             const pick = (() => {
                 if (forcedPick) return forcedPick;
                 // DEN всегда анализирует бой, но управляет только когда доверие включено
-                const denDecision = DEN.decide(live, strat.plan, (live && live.buffs) || []);
+                denDecision = DEN.decide(live, strat.plan, (live && live.buffs) || []);
                 if (DEN.state.trust && denDecision && denDecision.source === 'DEN' && denDecision.confidence >= 0.3) {
                     aLog('Бой: DEN управление — ' + denDecision.reasoning.join('; '));
                     return { atk: denDecision.atk, def: denDecision.def, style: 'den' };
@@ -33584,12 +34174,22 @@ function scheduleBlocked(data) {
                 return pickZones(strat.plan, live);
             })();
             try { paintDEN(); } catch (e) { }
-            try { DEN.recordActualPick(pick, live); } catch (e) { aLog('[DEN] Ошибка записи фактического выбора: ' + e); }
             if (!pick || typeof pick.atk !== 'number' || !Array.isArray(pick.def) || pick.def.length < 2) {
               aLog('Бой: pickZones вернул некорректный результат: ' + JSON.stringify(pick) + ', план=' + strat.plan + ', стиль=' + (pick && pick.style));
               A.busy = false;
               return;
-          }
+            }
+            // Журнал решения: рекомендация DEN + фактический выбор + источник (P5)
+            try {
+                const pickSource = (pick.style === 'den') ? 'DEN' : 'heuristic';
+                const decisionEntry = DEN.logDecision(fid, live.turnNumber, denDecision, pick, live, pickSource);
+                if (decisionEntry && decisionEntry.decisionId) {
+                    live.lastDecisionId = decisionEntry.decisionId;
+                    live.lastDecisionTurn = decisionEntry.turn;
+                    live.lastDecisionSeq = decisionEntry.decisionSeq;
+                }
+            } catch (e) { aLog('[DEN] Ошибка журнала решения: ' + e); }
+            try { DEN.recordActualPick(pick, live); } catch (e) { aLog('[DEN] Ошибка записи фактического выбора: ' + e); }
           aLog('Бой: pickZones OK, атака=' + pick.atk + ', защита=' + pick.def.join(',') + ', стиль=' + pick.style);
           if (fid && !forcedPick) {
               const zn = (id) => (ZONES.find(z => z.id === id) || {}).name || id;
@@ -33656,6 +34256,8 @@ function scheduleBlocked(data) {
 
               const pending = {
                   fightId: fid,
+                  decisionId: live.lastDecisionId || null,
+                  decisionSeq: live.lastDecisionSeq || null,
                   atk: pick.atk,
                   def: pick.def.slice(),
                   style: pick.style,
@@ -34962,6 +35564,10 @@ const stats = A.lastStatsData || {};
 
       async function arenaTick() {
           try {
+               if (Date.now() >= (A.telemetryNextAt || 0)) {
+                   A.telemetryNextAt = Date.now() + 10000;
+                   try { BattleTelemetry.flush(); } catch (_) {}
+               }
               const board = readArenaBoard();
               updateArenaDisplay(board, A.server);
               flushArenaTelegram();
@@ -35012,7 +35618,6 @@ const stats = A.lastStatsData || {};
                   }
                   return;
               }
-
               if (isPrepPage()) {
                   const prepDone = await arenaPreparation();
                   if (prepDone) {
@@ -35883,7 +36488,6 @@ const stats = A.lastStatsData || {};
           <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:#f3ece2;"><span class="section-label" style="margin-right:4px;color:#000;">Боев/день:</span><select id="arena-cfg-battlesday" style="width:70px;padding:4px 8px;font-size:13px;border-radius:12px;border:1px solid rgba(209,148,92,0.4);background:rgba(255,252,245,0.82);color:#1a1410;height:28px;text-align:center;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);box-shadow:inset 0 1px 2px rgba(90,60,30,0.04),0 1px 0 rgba(255,255,255,0.4);"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option><option value="24">24</option><option value="25">25</option><option value="26">26</option><option value="27">27</option><option value="28">28</option><option value="29">29</option><option value="30">30</option></select></div>
           <button id="arena-cfg-autobuffs" type="button" class="mw-arena-bringer" title="Приёмы режима"><img src="/@/images/obj/arena/items/17.png" alt="Приёмы"><span>Приёмы</span></button>
           <button id="arena-cfg-autoreward" type="button" class="mw-arena-bringer" title="Личная награда"><img src="/@/images/obj/arena/items/2.png" alt="Награда"><span>Награда</span></button>
-          <button id="arena-cfg-soapexchange" type="button" class="mw-arena-bringer" title="Автообмен мыла на коробки усилений"><img src="/@/images/obj/arena/soap.png" alt="Мыло"><span>Мыло→коробка</span></button>
         </div>
         <div id="mw-arena-den">
           <div class="den-header">
@@ -35920,6 +36524,9 @@ const stats = A.lastStatsData || {};
             <div style="font-size:11px;">
               <span id="den-formula-weights">hit×— · block×— · protect×—</span>
             </div>
+          </div>
+          <div class="den-model-status" id="den-model-status" style="display:none;font-size:11px;margin-top:4px;color:var(--arena-text-secondary);">
+            Активная модель: отсутствует
           </div>
           <div class="den-decision" id="den-decision">
             <div class="den-decision-label">Последнее решение мозга</div>
@@ -36245,15 +36852,14 @@ const cfgBind = (id, key, type) => {
 
       const menuButtons = {
           'arena-cfg-autobuffs': 'autoBuffs',
-          'arena-cfg-autoreward': 'autoReward',
-          'arena-cfg-soapexchange': 'soapAutoExchange'
+          'arena-cfg-autoreward': 'autoReward'
       };
       Object.entries(menuButtons).forEach(([id, key]) => {
           const btn = $('#' + id);
           if (!btn) return;
           const paintMenuButton = () => {
               try { if (cfg[key]) btn.classList.add('is-on'); else btn.classList.remove('is-on'); } catch (e) {}
-              const label = id === 'arena-cfg-autobuffs' ? 'Приёмы' : (id === 'arena-cfg-soapexchange' ? 'Мыло→коробка' : 'Награда');
+              const label = id === 'arena-cfg-autobuffs' ? 'Приёмы' : 'Награда';
               const span = btn.querySelector('span');
               if (span) span.textContent = label + ' · ' + (cfg[key] ? 'вкл' : 'выкл');
           };
@@ -36506,6 +37112,18 @@ const cfgBind = (id, key, type) => {
               formulaWeights.textContent = 'hit×' + (fw.hitWeight || 2) + ' · block×' + (fw.blockPenalty || 2) + ' · protect×' + (fw.protectPenalty || 1);
           }
 
+          const modelStatus = $('#den-model-status');
+          if (modelStatus) {
+              const isRoot = typeof authState !== 'undefined' && authState.isRoot === true;
+              modelStatus.style.display = isRoot ? 'block' : 'none';
+              if (isRoot) {
+                  const activeModel = DEN.state.activeModel;
+                  modelStatus.textContent = activeModel
+                      ? 'Активная модель ROOT: ' + activeModel.modelId + ' · ' + (activeModel.winner || '—')
+                      : 'Активная модель ROOT: отсутствует';
+              }
+          }
+
           // Последнее решение
           const last = DEN.lastDecision || null;
           if (last) {
@@ -36621,6 +37239,7 @@ const cfgBind = (id, key, type) => {
       });
       // Фоновый опрос статистики Арены — работает на любой странице
       ModuleSessionRegistry.trackInterval('arena', () => { fetchArenaStatistics(); }, 30000, 'stats');
+      try { BattleTelemetry.flush(); } catch (_) {}
       restoreWaitingState();
       ModuleSessionRegistry.trackInterval('arena', () => { arenaTick(); }, 400, 'main');
       document.addEventListener('visibilitychange', () => {
@@ -36637,7 +37256,7 @@ const cfgBind = (id, key, type) => {
 
           // Если пользователь заблокирован - не создаём интерфейс
           if (authState.blocked || !authState.authorized) {
-              console.warn('[MoswarBot] Инициализация остановлена: пользователь не авторизован');
+              console.warn('[AI MyWay] Инициализация остановлена: пользователь не авторизован');
               return;
           }
 
@@ -36647,12 +37266,12 @@ const cfgBind = (id, key, type) => {
               // Обновляем заголовок ПОСЛЕ создания панели
               updateHubHeader();
           } catch(e) {
-              console.error('[MoswarBot] Panel build failed:', e);
+              console.error('[AI MyWay] Panel build failed:', e);
           }
           try {
               launchEnabledModules();
           } catch(e) {
-              console.error('[MoswarBot] Module launch failed:', e);
+              console.error('[AI MyWay] Module launch failed:', e);
           }
           // FullDop: после reload страницы — снова открыть панель и auto-resume
           try {

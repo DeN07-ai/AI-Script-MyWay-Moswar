@@ -55,9 +55,8 @@ Version: 8 (2026-11-20). Исправлен акционный (meld) режим
 
 ## 4. Проверки и ограничения
 
-Выполнено: `node --check` (оба файла), сборка кликера без предупреждений,
-`build-release.mjs` + `--check` (мост синхронизирован, 3.18), `curl /status` →
-`clickReady: true`.
+Выполнено: `node --check` основного userscript, сборка кликера без предупреждений,
+релизная проверка и `curl /status` → `clickReady: true`.
 
 **Не проверено в живой игре:** акционный режим после правок. Это обязательный
 следующий шаг — прогон на 2–3 странах дважды: с включённым и с выключенным
@@ -86,8 +85,7 @@ Version: 8 (2026-11-20). Исправлен акционный (meld) режим
 
 ```
  M .gitignore
- M AI MyWay DeN.user.js
- M MoswarBot by MY WAY DEN .user.js
+ M AI MyWay.user.js
  M README.md
 ?? HANDOFF.md
 ?? _auxiliary/
@@ -108,7 +106,7 @@ Version: 8 (2026-11-20). Исправлен акционный (meld) режим
 
 ## 2. Что реализовано (фактические изменения, версия 3.17)
 
-`AI MyWay DeN.user.js` (@version 3.17):
+`AI MyWay.user.js` (@version 3.17):
 1. **Метаданные userscript очищены**:
    - Удалена директива `@run-at document-start` (возврат к штатному циклу Tampermonkey).
    - Удален неиспользуемый грант `@grant GM_addElement`.
@@ -125,21 +123,15 @@ Version: 8 (2026-11-20). Исправлен акционный (meld) режим
    - Точечный вызов штатного обработчика игры `Worldtour2.startFight(proxyEvent)`, где `proxyEvent` — локальный прокси с `isTrusted: true`, передаваемый строго как аргумент вызова, без модификации прототипов браузера.
    - Fallback на штатный `btn.click()` при отсутствии объекта игры.
 
-`MoswarBot by MY WAY DEN .user.js`:
-- Пересобран скриптом `scripts/build-release.mjs`.
-- Удален старый блок `CLICKPROOF PROXY BOOTSTRAP`.
-- Кодовая часть полностью идентична основному файлу, заголовок моста сохранен.
-
 `README.md`:
 - Версия 3.17.
 
 ## 3. Автоматические проверки итерации 7 (выполнены)
-- `node --check "AI-Script/AI MyWay DeN.user.js"` → PASS (exit 0).
-- `node --check "AI-Script/MoswarBot by MY WAY DEN .user.js"` → PASS (exit 0).
-- `node AI-Script/scripts/build-release.mjs --check` → PASS (exit 0).
+- `node --check "AI-Script/AI MyWay.user.js"` → PASS (exit 0).
+- `node AI-Script/scripts/release-check.mjs` → PASS (exit 0).
 - `git -C AI-Script grep -in "clickproof"` → 0 совпадений.
 - `git -C AI-Script grep -in "proof"` → 0 совпадений.
-- `git status`: изменены только `AI MyWay DeN.user.js`, `MoswarBot by MY WAY DEN .user.js`, `README.md`.
+- `git status`: изменены только `AI MyWay.user.js` и `README.md`.
 
 ## 4. Состояние Git и публикации
 - Никаких коммитов, пушей или публикаций без явного разрешения пользователя не выполнялось.
