@@ -5,3 +5,5 @@ _tcshop_module_snip.js
 .env
 .env.*
 credentials.json
+arena-telemetry-server.json
+arena-telemetry-events.jsonl

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const SCRIPT_PATH = path.join(__dirname, '..', 'AI MyWay DeN.user.js');
+const SCRIPT_PATH = path.join(__dirname, '..', 'AI MyWay.user.js');
 const SOURCE = fs.readFileSync(SCRIPT_PATH, 'utf8');
 
 function extractModuleBody(source, name) {
